@@ -37,12 +37,12 @@ function RecordingView(props: { status: Extract<Status, { state: "recording" }>;
   }, []);
 
   const silentSecs = (level?.silent_ms ?? 0) / 1000;
-  const warnSilent = silentSecs >= settings.silence_warning_secs;
+  const warnSilent = !status.paused && silentSecs >= settings.silence_warning_secs;
 
   return (
     <div className="recording">
       <div className="rec-header">
-        <span className="rec-dot" aria-hidden />
+        <span className={status.paused ? "rec-dot paused" : "rec-dot"} aria-hidden />
         <span className="rec-time">{formatDuration(level?.elapsed_ms ?? 0)}</span>
         <span className="rec-device" title={status.device_name}>
           🎤 {status.device_name}
@@ -52,8 +52,13 @@ function RecordingView(props: { status: Extract<Status, { state: "recording" }>;
       {status.processing.note && <div className="banner banner-warn">{status.processing.note}</div>}
 
       <Waveform values={wave} thresholdDb={settings.silence_threshold_db} />
-      <LevelMeter rmsDb={level?.rms_db ?? -100} peakDb={level?.peak_db ?? -100} thresholdDb={settings.silence_threshold_db} />
+      <LevelMeter
+        rmsDb={status.paused ? -100 : (level?.rms_db ?? -100)}
+        peakDb={status.paused ? -100 : (level?.peak_db ?? -100)}
+        thresholdDb={settings.silence_threshold_db}
+      />
 
+      {status.paused && <div className="banner">一時停止中です。再開するまで音声は録音されません。</div>}
       {level?.device_error && <div className="banner banner-error">マイクのエラー: {level.device_error}</div>}
       {level?.no_data && (
         <div className="banner banner-error">
@@ -86,6 +91,9 @@ function RecordingView(props: { status: Extract<Status, { state: "recording" }>;
       <div className="row center">
         <button type="button" className="primary stop" onClick={() => api.stopRecording()}>
           停止して文字起こし
+        </button>
+        <button type="button" onClick={() => api.pauseRecording(!status.paused)}>
+          {status.paused ? "再開" : "一時停止"}
         </button>
         <button type="button" onClick={() => api.cancelRecording()}>
           取り消し(Esc)

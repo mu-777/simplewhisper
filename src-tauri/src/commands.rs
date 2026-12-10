@@ -68,6 +68,11 @@ pub fn stop_recording(app: AppHandle) {
 }
 
 #[tauri::command]
+pub fn pause_recording(app: AppHandle, paused: bool) {
+    session::set_paused(&app, paused);
+}
+
+#[tauri::command]
 pub fn cancel_recording(app: AppHandle) {
     session::cancel(&app);
 }

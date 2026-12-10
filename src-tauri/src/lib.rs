@@ -110,11 +110,15 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
         .clone();
     show_hotkey_in_menu(&record, &hotkey);
     app.manage(TrayRecordItem(record.clone()));
+    let pause = MenuItem::with_id(app, "pause", "一時停止 / 再開", true, None::<&str>)?;
     let history = MenuItem::with_id(app, "history", "履歴", true, None::<&str>)?;
     let settings = MenuItem::with_id(app, "settings", "設定", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "終了", true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(app, &[&record, &history, &settings, &separator, &quit])?;
+    let menu = Menu::with_items(
+        app,
+        &[&record, &pause, &history, &settings, &separator, &quit],
+    )?;
 
     let mut builder = TrayIconBuilder::with_id("main")
         .tooltip("simplewhisper")
@@ -130,6 +134,7 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
                     session::start(app);
                 }
             }
+            "pause" => session::toggle_pause(app),
             "history" => show_main_window(app, Some(View::History)),
             "settings" => show_main_window(app, Some(View::Settings)),
             "quit" => app.exit(0),
@@ -204,6 +209,7 @@ pub fn run() {
             commands::get_status,
             commands::start_recording,
             commands::stop_recording,
+            commands::pause_recording,
             commands::cancel_recording,
             commands::list_input_devices,
             commands::list_models,

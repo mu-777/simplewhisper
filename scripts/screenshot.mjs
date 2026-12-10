@@ -77,7 +77,7 @@ const fixtures = {
   history: [entry, { ...entry, id: "20261211-093000-000", created_at: "2026-12-11T09:30:00+09:00", text: "昨日の議事録を共有します。" }],
 };
 
-const recording = { state: "recording", device_name: entry.device_name, sample_rate: 16000, processing, live: false };
+const recording = { state: "recording", device_name: entry.device_name, sample_rate: 16000, processing, live: false, paused: false };
 
 /** Each scenario: initial status, optional settings overrides, steps run before the shot. */
 const scenarios = {
@@ -105,6 +105,13 @@ const scenarios = {
           [i, wave, db],
         );
       }
+    },
+  },
+  "recording-paused": {
+    status: recording,
+    steps: async (page) => {
+      await scenarios.recording.steps(page);
+      await page.evaluate((status) => window.__mock.emit("status", status), { ...recording, paused: true });
     },
   },
   "recording-fallback": {

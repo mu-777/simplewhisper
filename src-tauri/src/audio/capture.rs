@@ -7,7 +7,7 @@
 //! device as it is. Samples are mono at the stream's rate; conversion to 16 kHz happens when the
 //! audio is handed to Whisper.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -113,12 +113,16 @@ pub struct CaptureShared {
     pub last_data_ms: AtomicU64,
     pub error: Mutex<Option<String>>,
     pub started: Instant,
+    /// While set, incoming audio is dropped. The stream stays open so resuming is instant.
+    pub paused: AtomicBool,
 }
 
 impl CaptureShared {
-    /// Appends mono samples from an audio callback.
+    /// Appends mono samples from an audio callback (dropped while paused).
     pub fn push(&self, samples: impl IntoIterator<Item = f32>) {
-        self.samples.lock().unwrap().extend(samples);
+        if !self.paused.load(Ordering::Relaxed) {
+            self.samples.lock().unwrap().extend(samples);
+        }
         self.last_data_ms
             .store(self.started.elapsed().as_millis() as u64, Ordering::Relaxed);
     }
@@ -146,6 +150,7 @@ impl Capture {
             last_data_ms: AtomicU64::new(0),
             error: Mutex::new(None),
             started: Instant::now(),
+            paused: AtomicBool::new(false),
         });
         let (stop_tx, stop_rx) = mpsc::channel::<()>();
         let (ready_tx, ready_rx) = mpsc::channel::<Result<InputInfo>>();

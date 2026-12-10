@@ -56,3 +56,26 @@ fn records_with_voice_processing() {
 fn records_without_voice_processing() {
     record(false);
 }
+
+#[test]
+#[ignore = "needs a real microphone"]
+fn pause_drops_audio_until_resumed() {
+    use std::sync::atomic::Ordering;
+
+    let capture = Capture::start(None, true).expect("open the default microphone");
+    let rate = capture.sample_rate as usize;
+    std::thread::sleep(Duration::from_secs(1));
+    capture.shared.paused.store(true, Ordering::Relaxed);
+    std::thread::sleep(Duration::from_secs(1));
+    capture.shared.paused.store(false, Ordering::Relaxed);
+    std::thread::sleep(Duration::from_secs(1));
+    let samples = capture.stop();
+    // Three seconds of wall time, one of them paused: about two seconds kept.
+    let expected = rate * 2;
+    println!("paused 1 of 3 s: {} samples at {rate} Hz", samples.len());
+    assert!(
+        samples.len() > expected * 8 / 10 && samples.len() < expected * 12 / 10,
+        "{} samples at {rate} Hz",
+        samples.len()
+    );
+}

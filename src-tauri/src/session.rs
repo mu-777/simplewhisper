@@ -48,6 +48,8 @@ pub enum Status {
         sample_rate: u32,
         processing: Processing,
         live: bool,
+        /// Recording is paused: audio is not kept until it resumes.
+        paused: bool,
     },
     Transcribing {
         duration_ms: u64,
@@ -221,6 +223,7 @@ pub fn start(app: &AppHandle) {
             sample_rate: capture.sample_rate,
             processing: capture.processing.clone(),
             live: settings.live_enabled,
+            paused: false,
         };
         let recording = Box::new(Recording {
             capture,
@@ -248,6 +251,29 @@ pub fn start(app: &AppHandle) {
             _ => {}
         }
     });
+}
+
+/// Pauses or resumes the running recording. Ignored when not recording.
+pub fn set_paused(app: &AppHandle, paused: bool) {
+    let st = state(app);
+    {
+        let phase = st.phase.lock().unwrap();
+        let Phase::Recording(rec) = &*phase else {
+            return;
+        };
+        rec.capture.shared.paused.store(paused, Ordering::Relaxed);
+    }
+    let mut status = st.status();
+    if let Status::Recording { paused: p, .. } = &mut status {
+        *p = paused;
+        set_status(app, status);
+    }
+}
+
+/// Pauses a running recording, or resumes a paused one.
+pub fn toggle_pause(app: &AppHandle) {
+    let paused = matches!(state(app).status(), Status::Recording { paused: true, .. });
+    set_paused(app, !paused);
 }
 
 /// Loads the models this recording will need in the background, so stop → text is quick.
@@ -297,7 +323,14 @@ fn spawn_meter(
                 read = buf.len();
                 fresh
             };
-            let elapsed_ms = shared.started.elapsed().as_millis() as u64;
+            // Paused: nothing is recorded, so the time, the silence warning and the waveform
+            // stand still until it resumes.
+            if shared.paused.load(Ordering::Relaxed) {
+                continue;
+            }
+            // Recorded length, not wall-clock time, so paused spans are not counted.
+            let elapsed_ms = read as u64 * 1000 / rate.max(1) as u64;
+            let wall_ms = shared.started.elapsed().as_millis() as u64;
             let rms_db = levels::to_db(levels::rms(&fresh));
             let peak = levels::peak(&fresh);
             let block_ms = if fresh.is_empty() {
@@ -314,7 +347,7 @@ fn spawn_meter(
                 clipping: peak >= levels::CLIP_LEVEL,
                 silent_ms: tracker.silent_ms(),
                 voiced_ms: tracker.voiced_ms(),
-                no_data: elapsed_ms.saturating_sub(last) > NO_DATA_MS,
+                no_data: wall_ms.saturating_sub(last) > NO_DATA_MS,
                 device_error: shared.error.lock().unwrap().clone(),
                 wave: peak.min(1.0),
             };

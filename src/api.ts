@@ -56,7 +56,7 @@ export interface HistoryEntry {
 export type Status =
   | { state: "idle" }
   | { state: "starting" }
-  | { state: "recording"; device_name: string; sample_rate: number; processing: Processing; live: boolean }
+  | { state: "recording"; device_name: string; sample_rate: number; processing: Processing; live: boolean; paused: boolean }
   | { state: "transcribing"; duration_ms: number; model: string }
   | { state: "done"; entry: HistoryEntry }
   | { state: "cancelled"; reason: string | null }
@@ -127,6 +127,7 @@ export const api = {
   getStatus: () => invoke<Status>("get_status"),
   startRecording: () => invoke<void>("start_recording"),
   stopRecording: () => invoke<void>("stop_recording"),
+  pauseRecording: (paused: boolean) => invoke<void>("pause_recording", { paused }),
   cancelRecording: () => invoke<void>("cancel_recording"),
   listInputDevices: () => invoke<InputDevice[]>("list_input_devices"),
   listModels: () => invoke<ModelStatus[]>("list_models"),
