@@ -21,7 +21,7 @@ description: 新しい版をリリースする(CHANGELOG を書く → 版を上
   `pnpm version` はフックの扱いが違う)
 - **タグは push しない。打つのは CI**。main にも直接 push しない(クラウドセッションではどちらも 403)。
   作業ブランチへの push と PR の作成で完結する
-- リリースのビルドは private リポジトリの Actions 時間を多く使う(macOS は 10 倍で数える、CUDA は数十分)。
+- リリースのビルドは private リポジトリの Actions 時間を多く使う(macOS は 10 倍で数える、CUDA は 2 時間以上)。
   1 回のリリースでおよそ数百分ぶん。小さな修正をまとめてから出す
 - 経緯と不採用案: [docs/decisions/20261210-release-flow.md](../../../docs/decisions/20261210-release-flow.md)
 
@@ -113,7 +113,7 @@ gh pr create --base main --title "release: v<新しい版>" --body-file <file>
 
 ## Phase 5: マージ後の確認
 
-release(タグ)→ build(確認・3 種類のビルド・publish)の順に走る(CUDA があるので 30 分〜1 時間)。自分で確認まで済ませる。
+release(タグ)→ build(確認・3 種類のビルド・publish)の順に走る(CUDA があるので 2 時間半ほど)。自分で確認まで済ませる。
 
 ```bash
 gh run list --workflow release.yml --limit 3

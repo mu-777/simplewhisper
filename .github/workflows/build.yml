@@ -14,7 +14,7 @@ name: build
 #
 # ラベルで起動する理由(逆戻りガード):
 #   - private リポジトリの Actions 時間は Windows が 2 倍、macOS が 10 倍で数えられ、CUDA のビルドは
-#     数十分かかる。push のたびに全種類を作るとすぐ枠を使い切る
+#     2 時間以上かかる。push のたびに全種類を作るとすぐ枠を使い切る
 #   - Artifacts はアカウントの容量を食う。保存は 7 日にしている
 #   - エージェントのトークンでは workflow_dispatch を叩けない環境がある(クラウドセッション)ので、
 #     「PR にラベルを付ければバイナリが付く」形にしてある(手順は .claude/skills/pr-build/SKILL.md)
