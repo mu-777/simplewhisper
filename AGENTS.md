@@ -80,6 +80,7 @@ grep -rn "<キーワード>" docs/decisions/   # 不採用案は本文にしか�
 - 認識結果はテキストだけにせず、区間(開始・終了・テキスト・話者=空欄可)のリストで持つ。話者分離を後から足すため
 - GPU 別・OS 別のコード(CUDA / Vulkan / Metal、`cfg(target_os)`)を触ったら、ほかの構成でもビルドが通るか確認する。開発機で動かせない構成は「実機確認待ち」として報告する
 - Windows の Vulkan 版は `CMAKE_GENERATOR=Ninja` + 短い target ディレクトリでないとビルドできない(パス長・入れ子の MSBuild。[決定記録](docs/decisions/20261210-release-flow.md)、手順は README)
+- `tauri.conf.json` の macOS の `minimumSystemVersion` を 10.15 未満にしない。Tauri の既定(10.13)だと whisper.cpp の `std::filesystem` がコンパイルできない
 - Windows のビルドには libclang が必須。whisper-rs-sys 同梱のバインディングは Linux の型サイズで生成されていて、`WHISPER_DONT_GENERATE_BINDINGS` を使うと Windows ではコンパイルエラーになる
 - whisper-rs 0.16 の `set_abort_callback_safe` には、クロージャを `Box<dyn FnMut() -> bool>` に入れて渡す。素のクロージャを渡すと不正なメモリを読み、文字起こしがランダムに失敗する(`whisper_full` が -6 を返す)。理由は [whisper.rs](src-tauri/src/transcribe/whisper.rs) のコメント
 - 無音の録音は文字起こしにかけない。Whisper は無音から定型文(「ご視聴ありがとうございました」など)を作り出すため。判定は `session.rs` の `MIN_VOICED_MS`

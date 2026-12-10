@@ -17,7 +17,7 @@
 - 録音の開始と終了を効果音で知らせる
 - モデル管理: Whisper モデルの選択とダウンロード。CPU / GPU(CUDA・Vulkan・Metal)のどれで動いているかを表示する
 - CPU と GPU は設定画面の「GPU を使う」で切り替える。GPU が見つからなければ CPU で動く
-- 配布物: Windows は標準版(Vulkan で GPU を使う。NVIDIA / AMD / Intel)と、NVIDIA 向けの CUDA 版(CUDA Toolkit 12 が要る)。macOS は Apple Silicon 版(Metal)
+- 配布物: Windows は標準版(Vulkan で GPU を使う。NVIDIA / AMD / Intel)と、NVIDIA 向けの CUDA 版(CUDA Toolkit 12 が要る)。macOS は Apple Silicon 版(Metal。macOS 11 以降)
 
 ## 技術スタック
 
