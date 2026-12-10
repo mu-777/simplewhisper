@@ -7,11 +7,11 @@ tags: [release, ci, build]
 
 # ビルドとリリースの流れ(2026-12-10 決定)
 
-配布物(Windows の CPU / Vulkan / CUDA 版と macOS 版)をどこで作り、どう人に渡し、どう公開するか。手順は `.claude/skills/pr-build` と `.claude/skills/release`。
+配布物(Windows の標準版と CUDA 版、macOS 版)をどこで作り、どう人に渡し、どう公開するか。手順は `.claude/skills/pr-build` と `.claude/skills/release`。
 
 ## 決定
 
-- 配布物は GitHub Actions(`.github/workflows/build.yml`)で作る。種類は win-cpu / win-vulkan / win-cuda(NSIS インストーラ)と mac-arm64(dmg)の 4 つ。GPU の対応は Cargo feature で切り替える
+- 配布物は GitHub Actions(`.github/workflows/build.yml`)で作る。種類は win(Vulkan 版。CPU と設定で切り替える)/ win-cuda(NVIDIA 向けの追加の版)の NSIS インストーラと、mac-arm64(dmg)の 3 つ。GPU の対応は Cargo feature で切り替える(配布物を分ける理由は決定記録 tech-stack)
 - PR の作成・push では check(lint・型チェック・Rust のテスト。Linux)だけを回す。配布物のビルドは PR にラベル `build` を付けたときだけ走り、Artifacts(7 日)に置く
 - 版の正は `package.json` の `version`(`tauri.conf.json` が参照する)、リリースノートの正は `CHANGELOG.md`
 - リリースの合図は「main に載った version の変化」。`release.yml` がタグを作り、`build.yml` を workflow_call で呼んで Release を公開する。タグは人もエージェントも打たない
@@ -20,7 +20,7 @@ tags: [release, ci, build]
 
 ## 理由
 
-- CUDA 版と Mac 版は開発機(NVIDIA GPU なし、Mac なし)では作れない。CI なら 4 種類を同じ手順で作れ、どのコミットのものか追える
+- CUDA 版と Mac 版は開発機(NVIDIA GPU なし、Mac なし)では作れない。CI なら 3 種類を同じ手順で作れ、どのコミットのものか追える
 - private リポジトリの Actions 時間は Windows が 2 倍、macOS が 10 倍で数えられ、CUDA のビルドは数十分かかる。push のたびに全種類を作ると無料枠をすぐ使い切るので、ビルドは明示的な合図(ラベル)のときだけにした
 - ラベルとリリースの合図を「PR の操作」と「main への版の変化」に置くと、workflow_dispatch や main・タグへの push の権限が無いクラウドセッションのエージェントでも、作業ブランチへの push と PR だけで完結する(mu-777/stepcut・dayglassbar と同じ方式)
 - whisper.cpp の Vulkan 版は、シェーダー生成ツールを入れ子の CMake(ExternalProject)で作る。リポジトリの target の下だとパスが Windows の上限(260 文字、CMake のオブジェクトは 250 文字)を超え、Visual Studio ジェネレーターでは入れ子の MSBuild のファイル追跡も失敗した(パスを短くしても直らない)。Ninja + 短いディレクトリで通ることを開発機で確認した

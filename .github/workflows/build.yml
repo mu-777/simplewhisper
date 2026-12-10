@@ -9,7 +9,8 @@ name: build
 #     GITHUB_TOKEN が作ったタグは push イベントを起こさないので、タグ起動ではなくここから直接呼ぶ
 #
 # ビルドの種類(GPU の対応はビルド時の Cargo feature で決まる。docs/decisions/20261210-tech-stack.md):
-#   win-cpu / win-vulkan / win-cuda(NSIS インストーラ)、mac-arm64(dmg。Metal は常に有効)
+#   win(Vulkan 版。CPU も入っていて設定で切り替える。Windows の標準の配布物)、
+#   win-cuda(NVIDIA 向けの追加の版。CUDA Toolkit 12 が要る)、mac-arm64(dmg。Metal は常に有効)
 #
 # ラベルで起動する理由(逆戻りガード):
 #   - private リポジトリの Actions 時間は Windows が 2 倍、macOS が 10 倍で数えられ、CUDA のビルドは
@@ -90,11 +91,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - variant: win-cpu
-            os: windows-latest
-            features: ""
-            bundles: nsis
-          - variant: win-vulkan
+          - variant: win
             os: windows-latest
             features: vulkan
             bundles: nsis
@@ -176,7 +173,7 @@ jobs:
           if [ -n "${{ matrix.features }}" ]; then FEATURES=(--features "${{ matrix.features }}"); fi
           pnpm tauri build --bundles ${{ matrix.bundles }} "${FEATURES[@]}"
 
-      # 成果物の名前に種類を入れる(CPU / Vulkan / CUDA の取り違えを防ぐ)
+      # 成果物の名前に種類を入れる(Windows の標準版と CUDA 版の取り違えを防ぐ)
       - name: Collect artifacts
         shell: bash
         run: |

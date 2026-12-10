@@ -2,7 +2,7 @@
 
 ホットキーで呼び出して、その場で喋った内容をローカルの Whisper で文字起こしする常駐デスクトップアプリ。Snipping Tool の音声版。
 
-開発初期。まだ動くものはない。
+開発初期。最初の版を作っているところ。
 
 ## 仕様
 
@@ -16,6 +16,8 @@
 - 単語登録: 固有名詞などを登録しておくと、認識のヒントとして使う
 - 録音の開始と終了を効果音で知らせる
 - モデル管理: Whisper モデルの選択とダウンロード。CPU / GPU(CUDA・Vulkan・Metal)のどれで動いているかを表示する
+- CPU と GPU は設定画面の「GPU を使う」で切り替える。GPU が見つからなければ CPU で動く
+- 配布物: Windows は標準版(Vulkan で GPU を使う。NVIDIA / AMD / Intel)と、NVIDIA 向けの CUDA 版(CUDA Toolkit 12 が要る)。macOS は Apple Silicon 版(Metal)
 
 ## 技術スタック
 
@@ -48,7 +50,7 @@ export CMAKE_GENERATOR=Ninja CARGO_TARGET_DIR=C:/swvkn
 pnpm tauri dev --features vulkan
 ```
 
-人に渡すインストーラ(Windows の CPU / Vulkan / CUDA 版と Mac 版)は GitHub Actions で作る。PR にラベル `build` を付けるとビルドされ、`package.json` の版を上げた PR を main にマージすると GitHub Release として公開される。手順は [.claude/skills/pr-build](.claude/skills/pr-build/SKILL.md) と [.claude/skills/release](.claude/skills/release/SKILL.md)。
+人に渡すインストーラ(Windows の標準版・CUDA 版と Mac 版)は GitHub Actions で作る。PR にラベル `build` を付けるとビルドされ、`package.json` の版を上げた PR を main にマージすると GitHub Release として公開される。手順は [.claude/skills/pr-build](.claude/skills/pr-build/SKILL.md) と [.claude/skills/release](.claude/skills/release/SKILL.md)。
 
 CUDA 版は cuBLAS などの DLL を同梱していないため、CUDA Toolkit 12 が入っている PC でだけ起動する。
 

@@ -1,6 +1,6 @@
 ---
 name: pr-build
-description: 作業ブランチの PR を用意し、ラベル build を付けて CI がビルドした Windows(CPU / Vulkan / CUDA)と macOS のインストーラのリンクを PR 本文に貼る。「PR にビルドしたバイナリを付けて」「動作確認用のインストーラが欲しい」「CUDA 版 / Mac 版をビルドして」等の依頼で使う。CUDA 版と Mac 版を出す唯一の経路(開発機では作れない)。
+description: 作業ブランチの PR を用意し、ラベル build を付けて CI がビルドした Windows(標準の Vulkan 版と CUDA 版)と macOS のインストーラのリンクを PR 本文に貼る。「PR にビルドしたバイナリを付けて」「動作確認用のインストーラが欲しい」「CUDA 版 / Mac 版をビルドして」等の依頼で使う。CUDA 版と Mac 版を出す唯一の経路(開発機では作れない)。
 ---
 
 # PR にビルド済みインストーラを付ける
@@ -12,10 +12,10 @@ description: 作業ブランチの PR を用意し、ラベル build を付け�
 
 - **GitHub の PR にバイナリを「添付」することはできない。** コメントへのファイル添付は Web UI 専用で
   公開 API が無く、`.exe` は許可拡張子に入っていない。**だから「Actions run へのリンクを PR 本文に貼る」形になる**
-- **CUDA 版と Mac 版は開発機では作れない**(NVIDIA GPU と Mac がない)。CPU 版と Vulkan 版は開発機でも
-  `pnpm tauri build [--features vulkan]` で作れるが、人に渡すものは CI で作る(どのコミットか追える)
+- **CUDA 版と Mac 版は開発機では作れない**(NVIDIA GPU と Mac がない)。Windows の標準版(Vulkan)は開発機でも
+  `pnpm tauri build --features vulkan` で作れるが(README の Ninja の手順が要る)、人に渡すものは CI で作る(どのコミットか追える)
 - **ビルドは `.github/workflows/build.yml` の `pull_request` の `labeled` トリガで起こす**(base=main の PR に
-  ラベル `build` を付けると、win-cpu / win-vulkan / win-cuda / mac-arm64 の 4 種類が並んで走る)。
+  ラベル `build` を付けると、win / win-cuda / mac-arm64 の 3 種類が並んで走る)。
   PR の作成・push では check(lint・型チェック・Rust のテスト)だけが走る
 - クラウドセッションのトークンでは `workflow_dispatch` が 403 で落ちる。**dispatch に頼らない**
 - **ユーザーに頼まれたときだけラベルを付ける。** private リポジトリの Actions 時間は Windows が 2 倍、
@@ -77,9 +77,9 @@ gh run list --workflow build.yml --branch <branch> --event pull_request \
 gh run view <run id> --json jobs --jq '.jobs[] | "\(.name) \(.status) \(.conclusion)"'
 ```
 
-- 目的の run は `headSha` がブランチ HEAD と一致し、ジョブ一覧に `build (win-cpu)` などが走っている
+- 目的の run は `headSha` がブランチ HEAD と一致し、ジョブ一覧に `build (win)` などが走っている
   (skipped でない)もの。push で起きた run は check だけ
-- 目安: win-cpu / win-vulkan / mac-arm64 は 10〜20 分、win-cuda は 30 分以上(初回はキャッシュが無いので長い)
+- 目安: win / mac-arm64 は 10〜20 分、win-cuda は 30 分以上(初回はキャッシュが無いので長い)
 - 待ち方は `gh run watch <run id> --exit-status`(バックグラウンド実行)か、数分おきの確認。sleep の連打はしない
 - 一部の種類だけ落ちた場合は、**通った種類のリンクは貼ってよい**。落ちた種類はログ
   (`gh run view <run id> --log-failed`)を読んで、原因を PR 本文とユーザーへの報告に書く
@@ -101,9 +101,8 @@ Phase 1 の本文のプレースホルダを差し替えて `gh pr edit <番号>
 このブランチの HEAD(`<short sha>`)を CI でビルドしたもの:
 
 - **[Actions run #<run_number>](<run url>)** → ページ下部の Artifacts から取得
-  - `simplewhisper-win-cpu` … どの Windows PC でも動く(GPU を使わない)
-  - `simplewhisper-win-vulkan` … GPU(NVIDIA / AMD / Intel)を Vulkan で使う
-  - `simplewhisper-win-cuda` … NVIDIA GPU を CUDA で使う。**CUDA Toolkit 12 が入っている PC でだけ起動する**
+  - `simplewhisper-win` … Windows の標準版。GPU(NVIDIA / AMD / Intel)を Vulkan で使い、設定で CPU に切り替えられる
+  - `simplewhisper-win-cuda` … NVIDIA GPU を CUDA で使う追加の版。**CUDA Toolkit 12 が入っている PC でだけ起動する**
     (cuBLAS などの DLL を同梱していないため)
   - `simplewhisper-mac-arm64` … Apple Silicon の Mac(Metal を使う)
 

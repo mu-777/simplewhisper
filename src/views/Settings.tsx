@@ -339,6 +339,13 @@ export function Settings(props: { settings: SettingsT; onSaved: (s: SettingsT) =
             {backend && (backend.gpu_backends.length > 0 ? `(このビルド: ${backend.gpu_backends.join(" / ")})` : "(このビルドは CPU のみ)")}
           </span>
         </label>
+        {backend && backend.gpu_backends.length > 0 && (
+          <p className="muted small">
+            {backend.gpu_backends.includes("Vulkan") && backend.gpu_devices.length === 0
+              ? "GPU が見つからないため CPU で文字起こしします。"
+              : "ノート PC の内蔵 GPU などでは CPU のほうが速いことがあります。遅いと感じたら OFF にして比べてください。"}
+          </p>
+        )}
         <label className="field">
           <span>単語登録(1 行に 1 語。固有名詞などを認識しやすくします)</span>
           <textarea

@@ -14,7 +14,7 @@ description: 新しい版をリリースする(CHANGELOG を書く → 版を上
 - **リリースノートの正は `CHANGELOG.md`**(Keep a Changelog)
 - **リリースの合図は「main に載った version の変化」**。`.github/workflows/release.yml` が main への push で走り、
   `v<version>` のタグがまだなければ CHANGELOG のその版の節に中身があるかを確かめ、タグを作り、
-  `build.yml` を呼んで 4 種類(win-cpu / win-vulkan / win-cuda / mac-arm64)のビルドと GitHub Release の
+  `build.yml` を呼んで 3 種類(win / win-cuda / mac-arm64)のビルドと GitHub Release の
   公開まで行う。タグがあれば何もしない
 - `npm version <level>` は version フック(`scripts/changelog.mjs stamp`)で `## [Unreleased]` を
   `## [x.y.z] - 日付` に置き換えてから版のコミットを作る(pnpm のプロジェクトだが、ここは npm を使う。
@@ -106,14 +106,14 @@ gh pr create --base main --title "release: v<新しい版>" --body-file <file>
 
 (既に PR があれば `gh pr edit` で本文を差し替える。gh が無い環境では GitHub MCP)
 
-本文: ①**マージすると v<新しい版> のタグと GitHub Release(4 種類のインストーラ付き)が自動で公開される**こと
+本文: ①**マージすると v<新しい版> のタグと GitHub Release(3 種類のインストーラ付き)が自動で公開される**こと
 ②CHANGELOG のその版の節 ③リリース以外の変更が含まれていればその一覧
 
 **ここで停止し、マージはユーザーに任せる。** 公開前に実機で確かめたい場合は `/pr-build` の手順でビルドのリンクを貼る。
 
 ## Phase 5: マージ後の確認
 
-release(タグ)→ build(確認・4 種類のビルド・publish)の順に走る(CUDA があるので 30 分〜1 時間)。自分で確認まで済ませる。
+release(タグ)→ build(確認・3 種類のビルド・publish)の順に走る(CUDA があるので 30 分〜1 時間)。自分で確認まで済ませる。
 
 ```bash
 gh run list --workflow release.yml --limit 3
@@ -125,8 +125,7 @@ gh release view v<新しい版> --json body,assets --jq '.body, (.assets[] | "\(
 
 1. release の run が緑(tag ジョブが赤ならタグは打たれていない)
 2. Release の本文が CHANGELOG の節と同じ(案内コメント・リンク定義が混ざっていない)
-3. 4 つのインストーラ(`simplewhisper-<版>-win-cpu-setup.exe`、`-win-vulkan-setup.exe`、`-win-cuda-setup.exe`、
-   `-mac-arm64.dmg`)が添付されている
+3. 3 つのインストーラ(`simplewhisper-<版>-win-setup.exe`、`-win-cuda-setup.exe`、`-mac-arm64.dmg`)が添付されている
 
 ## 失敗したとき
 
