@@ -15,7 +15,7 @@ Windows / macOS で動く、ホットキーで呼び出すローカル文字起�
 ## 次にやること
 1. Vulkan 版のインストーラで、実際の声で録音から文字起こしまで通るか確認する(ユーザー)
 2. ライブ表示を ON にして、実際の声で仮テキストが出るか、録音中の負荷を確認する
-3. CUDA 版を RTX 3050 Laptop の PC で試す(ユーザー)。その PC は CUDA Toolkit 12.4 なので、先に CUDA Toolkit 13 を入れる(ドライバ 591.74 は CUDA 13.1 まで対応で足りる)。PR のビルドは 8.6 だけに絞ったので、ラベル `build` を付け直して作った win-cuda を使う
+3. CUDA 版を RTX 3050 Laptop の PC で試す(ユーザー)。その PC は CUDA Toolkit 12.4 なので、先に CUDA Toolkit 13 を入れる(ドライバ 591.74 は CUDA 13.1 まで対応で足りる)。run #8 の win-cuda(全世代入り)がそのまま使える
 4. Mac 版を Apple Silicon の Mac を持つ人に試してもらう(PR #1 本文の Artifacts のリンク)
 
 ## 課題・ブロッカー
