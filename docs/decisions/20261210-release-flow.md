@@ -25,7 +25,7 @@ tags: [release, ci, build]
 - private リポジトリの Actions 時間は Windows が 2 倍、macOS が 10 倍で数えられ、CUDA のビルドは数十分かかる。push のたびに全種類を作ると無料枠をすぐ使い切るので、ビルドは明示的な合図(ラベル)のときだけにした
 - ラベルとリリースの合図を「PR の操作」と「main への版の変化」に置くと、workflow_dispatch や main・タグへの push の権限が無いクラウドセッションのエージェントでも、作業ブランチへの push と PR だけで完結する(mu-777/stepcut・dayglassbar と同じ方式)
 - whisper.cpp の Vulkan 版は、シェーダー生成ツールを入れ子の CMake(ExternalProject)で作る。リポジトリの target の下だとパスが Windows の上限(260 文字、CMake のオブジェクトは 250 文字)を超え、Visual Studio ジェネレーターでは入れ子の MSBuild のファイル追跡も失敗した(パスを短くしても直らない)。Ninja + 短いディレクトリで通ることを開発機と CI で確認した
-- CUDA 版は、Visual Studio ジェネレーターだと CUDA の Visual Studio 統合(BuildCustomizations の props)に頼る。runner の Visual Studio が 2026 になり、CUDA 12.9 の統合が入らずに落ちた。Ninja なら統合を使わず nvcc を直接呼ぶ。CUDA 13 にしたのは、VS 2026 の MSVC に対応した nvcc が要るため
+- CUDA 版は、Visual Studio ジェネレーターだと CUDA の Visual Studio 統合(BuildCustomizations の props)に頼る。runner の Visual Studio が 2026 になり、CUDA 12.9 の統合が入らずに落ちた。Ninja なら統合を使わず nvcc を直接呼ぶ。ただし CUDA 13.3 の nvcc も VS 2026 の MSVC(19.52)では異常終了する(`cudafe++` が ACCESS_VIOLATION)ので、CUDA 版だけ VS 2022 の runner(`windows-2022`)でビルドする。runner から VS 2022 が消える前に、新しい MSVC に対応した CUDA へ上げる
 - 版番号に SHA を足す方式(stepcut)は、Tauri の Windows インストーラの版の制約(数字以外のプレリリース識別子)に引っかかるおそれがあるため、ビルド識別子を別の値として埋め込む形にした
 
 ## 不採用案と理由(逆戻りガード)
@@ -36,6 +36,7 @@ tags: [release, ci, build]
 - **非リリースのビルドで版番号に SHA を足す**(stepcut 方式) — 上記の Windows インストーラの版の制約。ビルド識別子は `SIMPLEWHISPER_BUILD` で渡す
 - **Vulkan 版を Visual Studio ジェネレーターのままビルドする** — 入れ子の MSBuild が `MSB4184`(パス長)・`MSB6003`(link.exe のファイル追跡)で落ちる
 - **CUDA 12.9 + Visual Studio ジェネレーターのままにする** — runner の Visual Studio 2026 に CUDA 12.9 の統合が無く、`No CUDA Toolkit integration found in Visual Studio` で落ちる
+- **CUDA 版も windows-latest(VS 2026)でビルドする** — CUDA 13.3.1 + Ninja でも nvcc が MSVC 19.52 で異常終了する
 - **CUDA 版に cuBLAS などの DLL を同梱する** — 今は見送り。cuBLAS だけで数百 MB あり、Artifacts の容量(無料プランで 500MB)に収まらない。当面、CUDA 版は CUDA Toolkit 13 が入った PC で動く前提
 
 ## 前提と再検討の条件

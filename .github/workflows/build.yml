@@ -96,7 +96,9 @@ jobs:
             features: vulkan
             bundles: nsis
           - variant: win-cuda
-            os: windows-latest
+            # windows-latest の Visual Studio 2026(MSVC 19.52)では CUDA 13.3 の nvcc(cudafe++)が
+            # 異常終了する。CUDA が新しい MSVC に対応するまで VS 2022 の runner でビルドする
+            os: windows-2022
             features: cuda
             bundles: nsis
           - variant: mac-arm64
@@ -158,8 +160,8 @@ jobs:
         if: matrix.features == 'cuda'
         uses: Jimver/cuda-toolkit@v0.2.36
         with:
-          # runner の Visual Studio(2026)の MSVC に対応した版。CUDA 13 から nvcc の部品の分け方が変わり、
-          # network の sub-packages の名前が定まらないので、全部入りの local で入れる
+          # CUDA 13 から nvcc の部品の分け方が変わり、network の sub-packages の名前が定まらないので、
+          # 全部入りの local で入れる
           cuda: "13.3.1"
           method: local
           log-file-suffix: ${{ matrix.variant }}.txt
