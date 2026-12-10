@@ -1,0 +1,30 @@
+# Claude Code ローカル設定
+CLAUDE.local.md
+.claude/settings.local.json
+
+# 秘匿情報(*.local.example.* はコミットしてよい)
+.env
+*.local.json
+
+# Node / フロントエンド
+node_modules
+dist
+dist-ssr
+*.log
+
+# Rust / Tauri(src-tauri/.gitignore にも target と gen/schemas)
+target/
+
+# Whisper モデル・テスト用音声(大きいのでコミットしない)
+*.bin
+*.gguf
+models/
+test-assets/
+
+# エディタ・OS
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.sw?

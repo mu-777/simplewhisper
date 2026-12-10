@@ -1,0 +1,43 @@
+# simplewhisper
+
+ホットキーで呼び出して、その場で喋った内容をローカルの Whisper で文字起こしする常駐デスクトップアプリ。Snipping Tool の音声版。
+
+開発初期。まだ動くものはない。
+
+## 仕様
+
+- Windows / macOS 対応。完全にローカルで動き、音声もテキストも外部に送らない
+- トレイに常駐し、グローバルホットキーで録音窓を呼び出す
+- 録音の開始と停止はユーザーが操作する。「押している間だけ録音」と「押すたびに ON/OFF」の 2 モード。取り消し(録音を捨てる)もできる。無音で自動停止はしない
+- 録音中は、使用中のマイク名・入力レベル・波形を表示する。数秒続く無音や音割れは警告する
+- ライブ文字起こし(既定 OFF): ON にすると、録音中に仮のテキストを表示する。停止後に録音全体を改めて認識し、その結果を確定版にする
+- 結果はクリップボードへのコピーとファイル保存ができる。録音した音声はその場で再生できる
+- 履歴: 音声つきで残る。あとで聞き直したり、別のモデルで認識し直したりできる
+- 単語登録: 固有名詞などを登録しておくと、認識のヒントとして使う
+- 録音の開始と終了を効果音で知らせる
+- モデル管理: Whisper モデルの選択とダウンロード。CPU / GPU(CUDA・Vulkan・Metal)のどれで動いているかを表示する
+
+## 技術スタック
+
+Tauri 2(Rust + React/TypeScript)、whisper.cpp(whisper-rs 経由)。選定理由は [docs/decisions/20261210-tech-stack.md](docs/decisions/20261210-tech-stack.md)。
+
+## 開発
+
+必要なもの:
+
+- Node.js と pnpm(`corepack enable pnpm`)
+- Rust(rustup)
+- CMake(whisper.cpp のビルドに使う)
+- libclang(whisper.cpp のバインディング生成に使う。LLVM を入れるか、管理者権限なしなら `pip install --user libclang` で入る `libclang.dll` のフォルダを環境変数 `LIBCLANG_PATH` に設定する)
+- Windows: Visual Studio 2022 の C++ ビルドツール
+- macOS: Xcode Command Line Tools
+
+```bash
+pnpm install
+pnpm tauri dev                          # CPU 版(macOS は常に Metal 付き)
+pnpm tauri dev --features vulkan        # Vulkan 版(Vulkan SDK と VULKAN_SDK 環境変数が必要)
+pnpm tauri dev --features cuda          # CUDA 版(CUDA Toolkit と CUDA_PATH 環境変数が必要)
+pnpm tauri build --features vulkan      # インストーラを作る
+```
+
+モデルはアプリの設定画面からダウンロードする。保存先は OS のアプリデータフォルダ(Windows: `%APPDATA%\com.simplewhisper.desktop\models`)。録音と文字起こしの履歴も同じフォルダの `history` に保存される。
