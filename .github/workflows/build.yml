@@ -91,7 +91,10 @@ jobs:
           cargo clippy --all-targets -- -D warnings
           cargo test
 
-  build:
+  # ビルドする種類を決める。win-cuda はリリース・手動実行の `cuda`・ラベル `build-cuda` のときだけ。
+  # include だけの matrix には exclude が効かない(評価エラーで build ジョブごと消える)ので、ここで
+  # 一覧を組み立てて build に渡す
+  plan:
     # リリース(workflow_call)・手動実行・ラベル `build` / `build-cuda` を付けたときだけ。
     # PR の作成・push では走らない
     if: >-
@@ -99,30 +102,28 @@ jobs:
       github.event_name == 'workflow_dispatch' ||
       (github.event.action == 'labeled' &&
         (github.event.label.name == 'build' || github.event.label.name == 'build-cuda'))
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - id: plan
+        env:
+          CUDA: ${{ inputs.release_tag != '' || inputs.cuda == true || github.event.label.name == 'build-cuda' }}
+        # win-cuda の os: windows-latest の Visual Studio 2026(MSVC 19.52)では CUDA 13.3 の nvcc
+        # (cudafe++)が異常終了する。CUDA が新しい MSVC に対応するまで VS 2022 の runner でビルドする
+        run: |
+          jq -cnr --argjson cuda "$CUDA" '
+            [ {variant: "win", os: "windows-latest", features: "vulkan", bundles: "nsis"},
+              (if $cuda then {variant: "win-cuda", os: "windows-2022", features: "cuda", bundles: "nsis"} else empty end),
+              {variant: "mac-arm64", os: "macos-latest", features: "", bundles: "dmg"} ]
+            | "matrix=" + ({include: .} | tojson)' >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
     strategy:
       fail-fast: false
-      matrix:
-        # win-cuda はリリース・手動実行の `cuda`・ラベル `build-cuda` のときだけ。ほかは存在しない
-        # 種類名('none')を除外して全部残す
-        exclude:
-          - variant: >-
-              ${{ (inputs.release_tag != '' || inputs.cuda == true ||
-              github.event.label.name == 'build-cuda') && 'none' || 'win-cuda' }}
-        include:
-          - variant: win
-            os: windows-latest
-            features: vulkan
-            bundles: nsis
-          - variant: win-cuda
-            # windows-latest の Visual Studio 2026(MSVC 19.52)では CUDA 13.3 の nvcc(cudafe++)が
-            # 異常終了する。CUDA が新しい MSVC に対応するまで VS 2022 の runner でビルドする
-            os: windows-2022
-            features: cuda
-            bundles: nsis
-          - variant: mac-arm64
-            os: macos-latest
-            features: ""
-            bundles: dmg
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     env:
       # whisper-rs-sys は CMAKE_* の環境変数を whisper.cpp の CMake にそのまま渡す。CUDA の対象 GPU 世代:
