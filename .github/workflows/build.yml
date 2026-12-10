@@ -10,7 +10,7 @@ name: build
 #
 # ビルドの種類(GPU の対応はビルド時の Cargo feature で決まる。docs/decisions/20261210-tech-stack.md):
 #   win(Vulkan 版。CPU も入っていて設定で切り替える。Windows の標準の配布物)、
-#   win-cuda(NVIDIA 向けの追加の版。CUDA Toolkit 12 が要る)、mac-arm64(dmg。Metal は常に有効)
+#   win-cuda(NVIDIA 向けの追加の版。CUDA Toolkit 13 が要る)、mac-arm64(dmg。Metal は常に有効)
 #
 # ラベルで起動する理由(逆戻りガード):
 #   - private リポジトリの Actions 時間は Windows が 2 倍、macOS が 10 倍で数えられ、CUDA のビルドは
@@ -140,11 +140,13 @@ jobs:
           install_runtime: false
           cache: true
 
-      # Vulkan 版は whisper.cpp がシェーダー生成ツールを入れ子の CMake で作り、Windows のパス長上限
-      # (260 / オブジェクト 250 文字)を超えて落ちる。Visual Studio ジェネレーターでは入れ子の MSBuild も
-      # 壊れるので、Ninja + 短い target ディレクトリにする(docs/decisions/20261210-release-flow.md)
-      - name: Use Ninja and a short target dir (Windows Vulkan)
-        if: runner.os == 'Windows' && matrix.features == 'vulkan'
+      # Windows は CMake のジェネレーターを Ninja にし、target を短いパスに置く(docs/decisions/20261210-release-flow.md):
+      #   - Vulkan: シェーダー生成ツールを入れ子の CMake で作り、パス長の上限(260 / オブジェクト 250 文字)を
+      #     超える。Visual Studio ジェネレーターでは入れ子の MSBuild も壊れる
+      #   - CUDA: Visual Studio ジェネレーターは CUDA の VS 統合(BuildCustomizations)に頼るが、runner の
+      #     Visual Studio が CUDA より新しいと統合が入らず落ちる(VS 2026 + CUDA 12.9 で発生)
+      - name: Use Ninja and a short target dir (Windows)
+        if: runner.os == 'Windows'
         shell: bash
         run: |
           VS=$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath)
@@ -156,9 +158,10 @@ jobs:
         if: matrix.features == 'cuda'
         uses: Jimver/cuda-toolkit@v0.2.36
         with:
-          cuda: "12.9.1"
-          method: network
-          sub-packages: '["nvcc", "cudart", "cublas", "cublas_dev", "thrust", "visual_studio_integration"]'
+          # runner の Visual Studio(2026)の MSVC に対応した版。CUDA 13 から nvcc の部品の分け方が変わり、
+          # network の sub-packages の名前が定まらないので、全部入りの local で入れる
+          cuda: "13.3.1"
+          method: local
           log-file-suffix: ${{ matrix.variant }}.txt
 
       - run: pnpm install --frozen-lockfile

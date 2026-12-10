@@ -35,7 +35,7 @@ Windows / macOS 向けの常駐型ローカル文字起こしアプリを何で�
 ## 前提と再検討の条件
 
 - 開発機(Windows、Intel UHD 620)に NVIDIA GPU と Mac がない。CUDA と Metal はこの開発機で動作確認できず、他の人の環境で確認する前提
-- Vulkan 版の実行ファイルは `vulkan-1.dll` を起動時に読み込む(dumpbin で確認)。CUDA 版は CUDA の DLL を起動時に読み込むので、CUDA Toolkit 12 が無い PC では起動しない
+- Vulkan 版の実行ファイルは `vulkan-1.dll` を起動時に読み込む(dumpbin で確認)。CUDA 版は CUDA の DLL を起動時に読み込むので、CUDA Toolkit 13 が無い PC では起動しない
 - 開発機の内蔵 GPU(Intel UHD 620)では Vulkan のほうが CPU より遅かった(8 秒の音声で GPU 9.7 秒 / CPU 3.6 秒)。「GPU を使う」の既定は ON のままにし、設定画面に「内蔵 GPU では CPU のほうが速いことがある」と出している。内蔵 GPU の利用者が多いと分かったら既定値を見直す
 - CUDA の DLL を同梱できる配布経路(容量の大きい置き場、有料プランなど)ができたら、実行時読み込みで 1 つにまとめる案を見直す
 - whisper.cpp や whisper-rs の保守が止まるか、日本語精度で明らかに勝る別エンジンが出たら、エンジン部分を見直す

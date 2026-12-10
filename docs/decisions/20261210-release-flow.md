@@ -15,7 +15,8 @@ tags: [release, ci, build]
 - PR の作成・push では check(lint・型チェック・Rust のテスト。Linux)だけを回す。配布物のビルドは PR にラベル `build` を付けたときだけ走り、Artifacts(7 日)に置く
 - 版の正は `package.json` の `version`(`tauri.conf.json` が参照する)、リリースノートの正は `CHANGELOG.md`
 - リリースの合図は「main に載った version の変化」。`release.yml` がタグを作り、`build.yml` を workflow_call で呼んで Release を公開する。タグは人もエージェントも打たない
-- Windows の Vulkan 版は CMake のジェネレーターを Ninja(`CMAKE_GENERATOR=Ninja`)にし、短い target ディレクトリ(CI は `C:/t`)でビルドする。手元で作るときも同じ
+- Windows のビルド(Vulkan 版・CUDA 版)は CMake のジェネレーターを Ninja(`CMAKE_GENERATOR=Ninja`)にし、短い target ディレクトリ(CI は `C:/t`)でビルドする。手元で Vulkan 版を作るときも同じ
+- CUDA 版は CUDA 13(CI は 13.3.1)でビルドする。動かすには CUDA Toolkit 13 と、それに対応した NVIDIA ドライバが要る
 - CI のビルドには `SIMPLEWHISPER_BUILD`(種類とコミット、またはタグ)を埋め込み、設定画面の「実行環境」に出す。版番号そのものは書き換えない
 
 ## 理由
@@ -23,7 +24,8 @@ tags: [release, ci, build]
 - CUDA 版と Mac 版は開発機(NVIDIA GPU なし、Mac なし)では作れない。CI なら 3 種類を同じ手順で作れ、どのコミットのものか追える
 - private リポジトリの Actions 時間は Windows が 2 倍、macOS が 10 倍で数えられ、CUDA のビルドは数十分かかる。push のたびに全種類を作ると無料枠をすぐ使い切るので、ビルドは明示的な合図(ラベル)のときだけにした
 - ラベルとリリースの合図を「PR の操作」と「main への版の変化」に置くと、workflow_dispatch や main・タグへの push の権限が無いクラウドセッションのエージェントでも、作業ブランチへの push と PR だけで完結する(mu-777/stepcut・dayglassbar と同じ方式)
-- whisper.cpp の Vulkan 版は、シェーダー生成ツールを入れ子の CMake(ExternalProject)で作る。リポジトリの target の下だとパスが Windows の上限(260 文字、CMake のオブジェクトは 250 文字)を超え、Visual Studio ジェネレーターでは入れ子の MSBuild のファイル追跡も失敗した(パスを短くしても直らない)。Ninja + 短いディレクトリで通ることを開発機で確認した
+- whisper.cpp の Vulkan 版は、シェーダー生成ツールを入れ子の CMake(ExternalProject)で作る。リポジトリの target の下だとパスが Windows の上限(260 文字、CMake のオブジェクトは 250 文字)を超え、Visual Studio ジェネレーターでは入れ子の MSBuild のファイル追跡も失敗した(パスを短くしても直らない)。Ninja + 短いディレクトリで通ることを開発機と CI で確認した
+- CUDA 版は、Visual Studio ジェネレーターだと CUDA の Visual Studio 統合(BuildCustomizations の props)に頼る。runner の Visual Studio が 2026 になり、CUDA 12.9 の統合が入らずに落ちた。Ninja なら統合を使わず nvcc を直接呼ぶ。CUDA 13 にしたのは、VS 2026 の MSVC に対応した nvcc が要るため
 - 版番号に SHA を足す方式(stepcut)は、Tauri の Windows インストーラの版の制約(数字以外のプレリリース識別子)に引っかかるおそれがあるため、ビルド識別子を別の値として埋め込む形にした
 
 ## 不採用案と理由(逆戻りガード)
@@ -33,7 +35,8 @@ tags: [release, ci, build]
 - **release.yml に paths フィルタを付ける** — CHANGELOG の確認で落ちたあと、package.json 以外を直した push でやり直せなくなる
 - **非リリースのビルドで版番号に SHA を足す**(stepcut 方式) — 上記の Windows インストーラの版の制約。ビルド識別子は `SIMPLEWHISPER_BUILD` で渡す
 - **Vulkan 版を Visual Studio ジェネレーターのままビルドする** — 入れ子の MSBuild が `MSB4184`(パス長)・`MSB6003`(link.exe のファイル追跡)で落ちる
-- **CUDA 版に cuBLAS などの DLL を同梱する** — 今は見送り。cuBLAS だけで数百 MB あり、Artifacts の容量(無料プランで 500MB)に収まらない。当面、CUDA 版は CUDA Toolkit 12 が入った PC で動く前提
+- **CUDA 12.9 + Visual Studio ジェネレーターのままにする** — runner の Visual Studio 2026 に CUDA 12.9 の統合が無く、`No CUDA Toolkit integration found in Visual Studio` で落ちる
+- **CUDA 版に cuBLAS などの DLL を同梱する** — 今は見送り。cuBLAS だけで数百 MB あり、Artifacts の容量(無料プランで 500MB)に収まらない。当面、CUDA 版は CUDA Toolkit 13 が入った PC で動く前提
 
 ## 前提と再検討の条件
 

@@ -102,7 +102,7 @@ Phase 1 の本文のプレースホルダを差し替えて `gh pr edit <番号>
 
 - **[Actions run #<run_number>](<run url>)** → ページ下部の Artifacts から取得
   - `simplewhisper-win` … Windows の標準版。GPU(NVIDIA / AMD / Intel)を Vulkan で使い、設定で CPU に切り替えられる
-  - `simplewhisper-win-cuda` … NVIDIA GPU を CUDA で使う追加の版。**CUDA Toolkit 12 が入っている PC でだけ起動する**
+  - `simplewhisper-win-cuda` … NVIDIA GPU を CUDA で使う追加の版。**CUDA Toolkit 13 が入っている PC でだけ起動する**
     (cuBLAS などの DLL を同梱していないため)
   - `simplewhisper-mac-arm64` … Apple Silicon の Mac(Metal を使う)
 
