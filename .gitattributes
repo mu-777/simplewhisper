@@ -1,0 +1,6 @@
+# Windows の checkout でも LF のまま扱う(Biome と rustfmt の整形確認が CRLF で落ちないように)
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.icns binary
+*.wav binary

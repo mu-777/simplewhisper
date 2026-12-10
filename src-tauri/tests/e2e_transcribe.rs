@@ -22,11 +22,21 @@ fn asset(name: &str) -> PathBuf {
 }
 
 fn transcribe(model: &str, wav_name: &str, language: &str, prompt: Option<&str>) -> String {
+    transcribe_on(model, wav_name, language, prompt, false)
+}
+
+fn transcribe_on(
+    model: &str,
+    wav_name: &str,
+    language: &str,
+    prompt: Option<&str>,
+    use_gpu: bool,
+) -> String {
     let (samples, rate) = wav::read_mono(&asset(wav_name)).expect("read wav");
     let audio = resample::to_whisper_rate(&samples, rate).expect("resample");
     assert!(levels::voiced_ms(&audio, resample::WHISPER_RATE, -50.0) > 1000);
     let engine = WhisperEngine::new();
-    let t = engine.bind(asset(model), false);
+    let t = engine.bind(asset(model), use_gpu);
     let started = std::time::Instant::now();
     let transcript = t
         .transcribe(
@@ -41,7 +51,8 @@ fn transcribe(model: &str, wav_name: &str, language: &str, prompt: Option<&str>)
         .expect("transcribe");
     let text = transcript.text();
     println!(
-        "[{model} / {wav_name}] {:.1}s audio in {:.1}s: {text}",
+        "[{model} / {wav_name} / {}] {:.1}s audio in {:.1}s: {text}",
+        if use_gpu { "GPU" } else { "CPU" },
         audio.len() as f32 / 16_000.0,
         started.elapsed().as_secs_f32()
     );
@@ -85,4 +96,26 @@ fn cancel_aborts() {
         Arc::new(AtomicBool::new(true)),
     );
     assert!(result.is_err());
+}
+
+/// GPU builds only (`--features vulkan` / `cuda`, or macOS): the same Japanese clip on the GPU.
+#[cfg(any(feature = "vulkan", feature = "cuda", target_os = "macos"))]
+#[test]
+#[ignore]
+fn japanese_on_gpu() {
+    let info = simplewhisper_lib::transcribe::whisper::backend_info("test");
+    println!(
+        "backends {:?}, devices {:?}",
+        info.gpu_backends, info.gpu_devices
+    );
+    #[cfg(feature = "vulkan")]
+    assert!(!info.gpu_devices.is_empty(), "Vulkan backend sees no GPU");
+    let text = transcribe_on(
+        "ggml-base.bin",
+        "ja-48k-stereo.wav",
+        "ja",
+        Some("会議"),
+        true,
+    );
+    assert!(text.contains("会議"), "{text}");
 }

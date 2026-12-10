@@ -359,7 +359,8 @@ export function Settings(props: { settings: SettingsT; onSaved: (s: SettingsT) =
         <section>
           <h2>実行環境</h2>
           <p className="muted small">
-            whisper.cpp {backend.whisper_version}
+            simplewhisper {backend.app_version}
+            {backend.build_id && ` (${backend.build_id})`} ・ whisper.cpp {backend.whisper_version}
             {backend.gpu_devices.length > 0 && ` ・ GPU: ${backend.gpu_devices.join(", ")}`}
           </p>
           <details>

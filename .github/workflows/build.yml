@@ -1,0 +1,225 @@
+name: build
+
+# simplewhisper の確認とビルド。
+#   - pull_request: lint・型チェック・テスト(check)は PR の作成・push のたびに回す。配布物のビルド
+#     (build)は PR にラベル `build` を付けたときだけ走り、Artifacts に置く(Release は作らない)。
+#     作り直すにはラベルを外して付け直す
+#   - workflow_dispatch: 同じく Artifacts のみ(人が Actions タブから実行する)
+#   - workflow_call: release.yml から呼ばれるリリースの経路。release_tag の GitHub Release を作る。
+#     GITHUB_TOKEN が作ったタグは push イベントを起こさないので、タグ起動ではなくここから直接呼ぶ
+#
+# ビルドの種類(GPU の対応はビルド時の Cargo feature で決まる。docs/decisions/20261210-tech-stack.md):
+#   win-cpu / win-vulkan / win-cuda(NSIS インストーラ)、mac-arm64(dmg。Metal は常に有効)
+#
+# ラベルで起動する理由(逆戻りガード):
+#   - private リポジトリの Actions 時間は Windows が 2 倍、macOS が 10 倍で数えられ、CUDA のビルドは
+#     数十分かかる。push のたびに全種類を作るとすぐ枠を使い切る
+#   - Artifacts はアカウントの容量を食う。保存は 7 日にしている
+#   - エージェントのトークンでは workflow_dispatch を叩けない環境がある(クラウドセッション)ので、
+#     「PR にラベルを付ければバイナリが付く」形にしてある(手順は .claude/skills/pr-build/SKILL.md)
+
+on:
+  pull_request:
+    branches:
+      - main
+    types: [opened, synchronize, reopened, labeled]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      release_tag:
+        description: "この名前のタグを checkout してビルドし、GitHub Release を作る"
+        type: string
+        required: true
+
+# PR に続けて push したとき、古い run は打ち切って最新だけ残す。ラベルで起動したビルドが
+# 後の push の check で打ち切られないよう、ラベルの run は別の組にする。
+concurrency:
+  group: build-${{ github.event.pull_request.number || github.ref }}-${{ github.event.action == 'labeled' && 'labeled' || 'push' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # lint・型チェック・Rust のテスト。Actions 時間の安い Linux で回す(Linux は配布対象ではないが、
+  # Rust のコードは共通なのでテストはここで足りる)。
+  check:
+    # ラベルの run では `build` のときだけ(ほかのラベルで回し直さない)
+    if: github.event.action != 'labeled' || github.event.label.name == 'build'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.release_tag || github.event.pull_request.head.sha || github.ref }}
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
+            libxdo-dev libssl-dev libasound2-dev cmake clang libclang-dev
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: Rust checks
+        working-directory: src-tauri
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+
+  build:
+    # リリース(workflow_call)・手動実行・ラベル `build` を付けたときだけ。PR の作成・push では走らない
+    if: >-
+      inputs.release_tag != '' ||
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.action == 'labeled' && github.event.label.name == 'build')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: win-cpu
+            os: windows-latest
+            features: ""
+            bundles: nsis
+          - variant: win-vulkan
+            os: windows-latest
+            features: vulkan
+            bundles: nsis
+          - variant: win-cuda
+            os: windows-latest
+            features: cuda
+            bundles: nsis
+          - variant: mac-arm64
+            os: macos-latest
+            features: ""
+            bundles: dmg
+    runs-on: ${{ matrix.os }}
+    env:
+      # whisper-rs-sys は CMAKE_* の環境変数を whisper.cpp の CMake にそのまま渡す。CUDA の対象 GPU 世代を
+      # 絞ってビルド時間を抑える(Turing / Ampere / Ada / Hopper)
+      CMAKE_CUDA_ARCHITECTURES: "75;86;89;90"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # PR では既定でマージコミットが checkout される。レビュー用のバイナリは「このブランチの HEAD を
+          # ビルドしたもの」であってほしいので head SHA を明示する。release.yml から呼ばれたときは
+          # 作ったばかりのタグ(inputs.release_tag)を最優先する
+          ref: ${{ inputs.release_tag || github.event.pull_request.head.sha || github.ref }}
+
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: ${{ matrix.variant }}
+
+      # bindgen が libclang を使う。windows-latest には LLVM が入っている
+      - name: Point bindgen at LLVM (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: echo "LIBCLANG_PATH=C:\\Program Files\\LLVM\\bin" >> "$GITHUB_ENV"
+
+      - name: Install Vulkan SDK
+        if: matrix.features == 'vulkan'
+        uses: jakoch/install-vulkan-sdk-action@v1
+        with:
+          install_runtime: false
+          cache: true
+
+      # Vulkan 版は whisper.cpp がシェーダー生成ツールを入れ子の CMake で作り、Windows のパス長上限
+      # (260 / オブジェクト 250 文字)を超えて落ちる。Visual Studio ジェネレーターでは入れ子の MSBuild も
+      # 壊れるので、Ninja + 短い target ディレクトリにする(docs/decisions/20261210-release-flow.md)
+      - name: Use Ninja and a short target dir (Windows Vulkan)
+        if: runner.os == 'Windows' && matrix.features == 'vulkan'
+        shell: bash
+        run: |
+          VS=$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath)
+          cygpath -w "$VS/Common7/IDE/CommonExtensions/Microsoft/CMake/Ninja" >> "$GITHUB_PATH"
+          echo "CMAKE_GENERATOR=Ninja" >> "$GITHUB_ENV"
+          echo "CARGO_TARGET_DIR=C:/t" >> "$GITHUB_ENV"
+
+      - name: Install CUDA Toolkit
+        if: matrix.features == 'cuda'
+        uses: Jimver/cuda-toolkit@v0.2.36
+        with:
+          cuda: "12.9.1"
+          method: network
+          sub-packages: '["nvcc", "cudart", "cublas", "cublas_dev", "thrust", "visual_studio_integration"]'
+          log-file-suffix: ${{ matrix.variant }}.txt
+
+      - run: pnpm install --frozen-lockfile
+
+      # どのコミット(リリースならタグ)のビルドかを、アプリの設定画面の「実行環境」に出す
+      - name: Build
+        shell: bash
+        env:
+          SIMPLEWHISPER_BUILD: ${{ inputs.release_tag || format('{0}-{1}', matrix.variant, github.event.pull_request.head.sha || github.sha) }}
+        run: |
+          FEATURES=()
+          if [ -n "${{ matrix.features }}" ]; then FEATURES=(--features "${{ matrix.features }}"); fi
+          pnpm tauri build --bundles ${{ matrix.bundles }} "${FEATURES[@]}"
+
+      # 成果物の名前に種類を入れる(CPU / Vulkan / CUDA の取り違えを防ぐ)
+      - name: Collect artifacts
+        shell: bash
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          BUNDLE="${CARGO_TARGET_DIR:-src-tauri/target}/release/bundle"
+          mkdir -p dist
+          case "${{ matrix.bundles }}" in
+            nsis) cp "$BUNDLE"/nsis/*-setup.exe "dist/simplewhisper-${VERSION}-${{ matrix.variant }}-setup.exe" ;;
+            dmg)  cp "$BUNDLE"/dmg/*.dmg "dist/simplewhisper-${VERSION}-${{ matrix.variant }}.dmg" ;;
+          esac
+          ls -la dist
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: simplewhisper-${{ matrix.variant }}
+          if-no-files-found: error
+          retention-days: 7
+          path: dist/*
+
+  # リリースの経路だけ。確認とビルドが全部通ったら Release を作る。書き込み権限はこのジョブだけに付ける
+  publish:
+    needs: [check, build]
+    if: inputs.release_tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.release_tag }}
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: simplewhisper-*
+          merge-multiple: true
+          path: dist
+      # 本文は CHANGELOG.md のその版の節(release.yml で中身があることを確認済み)
+      - name: Extract release notes
+        env:
+          TAG: ${{ inputs.release_tag }}
+        run: node scripts/changelog.mjs extract "${TAG#v}" > RELEASE_NOTES.md
+      - uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ inputs.release_tag }}
+          body_path: RELEASE_NOTES.md
+          fail_on_unmatched_files: true
+          files: dist/*

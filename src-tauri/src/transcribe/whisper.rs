@@ -169,11 +169,15 @@ pub struct BackendInfo {
     /// GPU devices visible to the Vulkan backend (empty for other builds).
     pub gpu_devices: Vec<String>,
     pub whisper_version: String,
+    /// App version (package.json via tauri.conf.json) plus the CI build id, if any.
+    pub app_version: String,
+    /// Commit/tag the binary was built from (set by CI through `SIMPLEWHISPER_BUILD`).
+    pub build_id: Option<String>,
     /// whisper.cpp's own system info line (CPU features and backends).
     pub system_info: String,
 }
 
-pub fn backend_info() -> BackendInfo {
+pub fn backend_info(app_version: &str) -> BackendInfo {
     let mut gpu_backends = Vec::new();
     if cfg!(feature = "cuda") {
         gpu_backends.push("CUDA".to_string());
@@ -195,6 +199,8 @@ pub fn backend_info() -> BackendInfo {
         gpu_backends,
         gpu_devices,
         whisper_version: whisper_rs::get_whisper_version().to_string(),
+        app_version: app_version.to_string(),
+        build_id: option_env!("SIMPLEWHISPER_BUILD").map(str::to_string),
         system_info: whisper_rs::print_system_info().trim().to_string(),
     }
 }

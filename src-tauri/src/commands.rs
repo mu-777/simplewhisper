@@ -154,8 +154,8 @@ pub fn delete_model(state: State<'_, AppState>, id: String) -> CmdResult<()> {
 }
 
 #[tauri::command]
-pub fn backend_info() -> BackendInfo {
-    whisper::backend_info()
+pub fn backend_info(app: AppHandle) -> BackendInfo {
+    whisper::backend_info(&app.package_info().version.to_string())
 }
 
 #[tauri::command]

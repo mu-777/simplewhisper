@@ -40,4 +40,16 @@ pnpm tauri dev --features cuda          # CUDA 版(CUDA Toolkit と CUDA_PATH �
 pnpm tauri build --features vulkan      # インストーラを作る
 ```
 
+Windows で Vulkan 版をビルドするときは、パスの長さの上限を避けるため、CMake のジェネレーターを Ninja にし、target を短いパスに置く(Ninja は Visual Studio に付属している。理由は [決定記録](docs/decisions/20261210-release-flow.md)):
+
+```bash
+export PATH="/c/Program Files/Microsoft Visual Studio/2022/Community/Common7/IDE/CommonExtensions/Microsoft/CMake/Ninja:$PATH"
+export CMAKE_GENERATOR=Ninja CARGO_TARGET_DIR=C:/swvkn
+pnpm tauri dev --features vulkan
+```
+
+人に渡すインストーラ(Windows の CPU / Vulkan / CUDA 版と Mac 版)は GitHub Actions で作る。PR にラベル `build` を付けるとビルドされ、`package.json` の版を上げた PR を main にマージすると GitHub Release として公開される。手順は [.claude/skills/pr-build](.claude/skills/pr-build/SKILL.md) と [.claude/skills/release](.claude/skills/release/SKILL.md)。
+
+CUDA 版は cuBLAS などの DLL を同梱していないため、CUDA Toolkit 12 が入っている PC でだけ起動する。
+
 モデルはアプリの設定画面からダウンロードする。保存先は OS のアプリデータフォルダ(Windows: `%APPDATA%\com.simplewhisper.desktop\models`)。録音と文字起こしの履歴も同じフォルダの `history` に保存される。

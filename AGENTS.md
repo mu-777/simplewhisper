@@ -18,7 +18,7 @@
 ## 完了の定義(ユーザーに返す前に必ず通す)
 
 ```bash
-pnpm typecheck && pnpm lint
+pnpm check      # 型チェック・lint・CHANGELOG スクリプトのテスト
 cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 ```
 
@@ -36,7 +36,7 @@ cd src-tauri && cargo test --test e2e_transcribe -- --ignored --nocapture
 
 - 実マイクでの録音、入力レベルのメーター・波形・無音警告の見え方、音声の再生
 - グローバルホットキー、トレイ常駐、録音中の窓の表示、効果音
-- CUDA での推論(開発機に NVIDIA GPU がない)。Vulkan は開発機の Intel GPU で確認する
+- CUDA での推論(開発機に NVIDIA GPU がない)。ビルドが通るかは CI で確かめる(`/pr-build`)。Vulkan は開発機の Intel GPU で確認する
 - macOS 全般(Metal、マイク権限のダイアログ、署名・公証)。実機がないので、確認は他の人に頼む
 
 ## ドキュメントの役割分担(コード変更と同じ作業内で更新する)
@@ -79,6 +79,7 @@ grep -rn "<キーワード>" docs/decisions/   # 不採用案は本文にしか�
 - 録れていることの表示(マイク名・入力レベル・波形・無音警告)は、ライブ文字起こしの ON/OFF で分岐させない。ライブ OFF でも必ず動かす
 - 認識結果はテキストだけにせず、区間(開始・終了・テキスト・話者=空欄可)のリストで持つ。話者分離を後から足すため
 - GPU 別・OS 別のコード(CUDA / Vulkan / Metal、`cfg(target_os)`)を触ったら、ほかの構成でもビルドが通るか確認する。開発機で動かせない構成は「実機確認待ち」として報告する
+- Windows の Vulkan 版は `CMAKE_GENERATOR=Ninja` + 短い target ディレクトリでないとビルドできない(パス長・入れ子の MSBuild。[決定記録](docs/decisions/20261210-release-flow.md)、手順は README)
 - Windows のビルドには libclang が必須。whisper-rs-sys 同梱のバインディングは Linux の型サイズで生成されていて、`WHISPER_DONT_GENERATE_BINDINGS` を使うと Windows ではコンパイルエラーになる
 - whisper-rs 0.16 の `set_abort_callback_safe` には、クロージャを `Box<dyn FnMut() -> bool>` に入れて渡す。素のクロージャを渡すと不正なメモリを読み、文字起こしがランダムに失敗する(`whisper_full` が -6 を返す)。理由は [whisper.rs](src-tauri/src/transcribe/whisper.rs) のコメント
 - 無音の録音は文字起こしにかけない。Whisper は無音から定型文(「ご視聴ありがとうございました」など)を作り出すため。判定は `session.rs` の `MIN_VOICED_MS`

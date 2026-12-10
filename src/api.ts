@@ -96,6 +96,8 @@ export interface BackendInfo {
   gpu_backends: string[];
   gpu_devices: string[];
   whisper_version: string;
+  app_version: string;
+  build_id: string | null;
   system_info: string;
 }
 

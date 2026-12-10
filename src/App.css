@@ -113,13 +113,13 @@ button {
   cursor: pointer;
 }
 
-button:hover:not(:disabled) {
-  border-color: var(--accent);
-}
-
 button:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--accent);
 }
 
 button.primary {
