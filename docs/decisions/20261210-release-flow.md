@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-12-10
-updated: 2026-12-10
+updated: 2026-12-11
 tags: [release, ci, build]
 ---
 
@@ -12,7 +12,7 @@ tags: [release, ci, build]
 ## 決定
 
 - 配布物は GitHub Actions(`.github/workflows/build.yml`)で作る。種類は win(Vulkan 版。CPU と設定で切り替える)/ win-cuda(NVIDIA 向けの追加の版)の NSIS インストーラと、mac-arm64(dmg)の 3 つ。GPU の対応は Cargo feature で切り替える(配布物を分ける理由は決定記録 tech-stack)
-- PR の作成・push では check(lint・型チェック・Rust のテスト。Linux)だけを回す。配布物のビルドは PR にラベル `build` を付けたときだけ走り、Artifacts(7 日)に置く
+- PR の作成・push では check(lint・型チェック・Rust のテスト。Linux)だけを回す。配布物のビルドは PR にラベルを付けたときだけ走り、Artifacts(7 日)に置く。ラベル `build` は Windows の標準版と Mac 版、`build-cuda` は CUDA 版も作る(CUDA 版は 1 時間前後かかり、要るのは GPU まわりを確かめるときだけなので、既定では作らない)
 - 版の正は `package.json` の `version`(`tauri.conf.json` が参照する)、リリースノートの正は `CHANGELOG.md`
 - リリースの合図は「main に載った version の変化」。`release.yml` がタグを作り、`build.yml` を workflow_call で呼んで Release を公開する。タグは人もエージェントも打たない
 - Windows のビルド(Vulkan 版・CUDA 版)は CMake のジェネレーターを Ninja(`CMAKE_GENERATOR=Ninja`)にし、短い target ディレクトリ(CI は `C:/t`)でビルドする。手元で Vulkan 版を作るときも同じ

@@ -7,6 +7,7 @@ export interface Settings {
   hotkey: string;
   record_mode: RecordMode;
   input_device: string | null;
+  voice_processing: boolean;
   language: string;
   model: string;
   use_gpu: boolean;
@@ -15,6 +16,7 @@ export interface Settings {
   vocabulary: string;
   sounds_enabled: boolean;
   auto_copy: boolean;
+  segment_newlines: boolean;
   silence_warning_secs: number;
   silence_threshold_db: number;
 }
@@ -31,11 +33,19 @@ export interface Transcript {
   language: string | null;
 }
 
+/** How the OS processed the recording (src-tauri/src/audio/capture.rs). */
+export interface Processing {
+  voice: boolean;
+  effects: string[];
+  note: string | null;
+}
+
 export interface HistoryEntry {
   id: string;
   created_at: string;
   duration_ms: number;
   device_name: string;
+  audio_processing: Processing;
   model: string;
   transcript: Transcript;
   text: string;
@@ -46,7 +56,7 @@ export interface HistoryEntry {
 export type Status =
   | { state: "idle" }
   | { state: "starting" }
-  | { state: "recording"; device_name: string; sample_rate: number; live: boolean }
+  | { state: "recording"; device_name: string; sample_rate: number; processing: Processing; live: boolean }
   | { state: "transcribing"; duration_ms: number; model: string }
   | { state: "done"; entry: HistoryEntry }
   | { state: "cancelled"; reason: string | null }
@@ -147,6 +157,29 @@ export function formatDuration(ms: number): string {
   const m = Math.floor(total / 60);
   const s = total % 60;
   return `${m}:${s.toString().padStart(2, "0")}`;
+}
+
+/**
+ * Plain text of a transcript, as the backend builds it (Transcript::text in
+ * src-tauri/src/transcribe/mod.rs; keep the two in step). With `newlines`, one segment per line;
+ * otherwise segments are joined, with a space only between two Latin-script words.
+ */
+export function transcriptText(segments: Segment[], newlines: boolean): string {
+  const parts = segments.map((s) => s.text.trim()).filter((t) => t !== "");
+  if (newlines) return parts.join("\n");
+  let out = "";
+  for (const part of parts) {
+    const last = out.slice(-1);
+    if (last && (/[A-Za-z0-9]/.test(last) || ".,!?;:".includes(last)) && /^[A-Za-z0-9]/.test(part)) out += " ";
+    out += part;
+  }
+  return out;
+}
+
+/** "音声処理: ノイズ抑制・…" when the OS speech pipeline recorded, otherwise null. */
+export function processingLabel(p: Processing): string | null {
+  if (!p.voice) return null;
+  return `音声処理: ${p.effects.length > 0 ? p.effects.join("・") : "OS の音声認識向け"}`;
 }
 
 export function errorMessage(e: unknown): string {

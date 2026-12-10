@@ -49,7 +49,7 @@ fn transcribe_on(
             Arc::new(AtomicBool::new(false)),
         )
         .expect("transcribe");
-    let text = transcript.text();
+    let text = transcript.text(false);
     println!(
         "[{model} / {wav_name} / {}] {:.1}s audio in {:.1}s: {text}",
         if use_gpu { "GPU" } else { "CPU" },

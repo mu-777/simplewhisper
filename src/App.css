@@ -285,6 +285,12 @@ kbd {
   font-weight: 600;
 }
 
+.rec-processing {
+  margin: -6px 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .rec-device {
   margin-left: auto;
   color: var(--muted);
@@ -492,6 +498,45 @@ kbd {
 
 .field textarea {
   width: 100%;
+}
+
+.field p {
+  margin: 0;
+}
+
+.vocab-input input {
+  flex: 1;
+}
+
+.vocab-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vocab-list li {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px 2px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel);
+}
+
+button.vocab-remove {
+  border: none;
+  background: none;
+  padding: 0 6px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+button.vocab-remove:hover:not(:disabled) {
+  color: var(--rec);
 }
 
 fieldset.field label {

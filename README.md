@@ -7,13 +7,15 @@
 ## 仕様
 
 - Windows / macOS 対応。完全にローカルで動き、音声もテキストも外部に送らない
-- トレイに常駐し、グローバルホットキーで録音窓を呼び出す
+- トレイに常駐し、グローバルホットキーで録音窓を呼び出す。トレイメニューの「録音 / 停止」に、設定中のホットキーを表示する
 - 録音の開始と停止はユーザーが操作する。「押している間だけ録音」と「押すたびに ON/OFF」の 2 モード。取り消し(録音を捨てる)もできる。無音で自動停止はしない
 - 録音中は、使用中のマイク名・入力レベル・波形を表示する。数秒続く無音や音割れは警告する
+- マイクの音は、既定で OS の音声処理(Windows は音声認識向け、macOS は voice processing。ノイズ抑制・自動音量調整・マイク配列のビームフォーミングなど)を通して録る。設定で OFF にできる。かかっている処理は録音中の画面と履歴に表示する
 - ライブ文字起こし(既定 OFF): ON にすると、録音中に仮のテキストを表示する。停止後に録音全体を改めて認識し、その結果を確定版にする
 - 結果はクリップボードへのコピーとファイル保存ができる。録音した音声はその場で再生できる
+- 結果のテキストは、区間(Whisper が区切った単位)ごとに改行するかを結果欄のチェックボックスで切り替えられる。選んだ形は次の文字起こしにも使う。手で編集したテキストを切り替えると、確認のうえ区間から作り直す
 - 履歴: 音声つきで残る。あとで聞き直したり、別のモデルで認識し直したりできる
-- 単語登録: 固有名詞などを登録しておくと、認識のヒントとして使う
+- 単語登録: 人名・社名・専門用語などを 1 語ずつ登録しておくと、認識のヒントとして使う
 - 録音の開始と終了を効果音で知らせる
 - モデル管理: Whisper モデルの選択とダウンロード。CPU / GPU(CUDA・Vulkan・Metal)のどれで動いているかを表示する
 - CPU と GPU は設定画面の「GPU を使う」で切り替える。GPU が見つからなければ CPU で動く
@@ -50,7 +52,9 @@ export CMAKE_GENERATOR=Ninja CARGO_TARGET_DIR=C:/swvkn
 pnpm tauri dev --features vulkan
 ```
 
-人に渡すインストーラ(Windows の標準版・CUDA 版と Mac 版)は GitHub Actions で作る。PR にラベル `build` を付けるとビルドされ、`package.json` の版を上げた PR を main にマージすると GitHub Release として公開される。手順は [.claude/skills/pr-build](.claude/skills/pr-build/SKILL.md) と [.claude/skills/release](.claude/skills/release/SKILL.md)。
+画面のスクショは `pnpm screenshot` で撮れる(Rust 側を偽のデータに置き換えて、Edge か Chrome で開く。画像は `.screenshots/` に出る)。
+
+人に渡すインストーラ(Windows の標準版・CUDA 版と Mac 版)は GitHub Actions で作る。PR にラベル `build` を付けると Windows の標準版と Mac 版が、ラベル `build-cuda` を付けると CUDA 版も含めてビルドされ、`package.json` の版を上げた PR を main にマージすると GitHub Release として公開される。手順は [.claude/skills/pr-build](.claude/skills/pr-build/SKILL.md) と [.claude/skills/release](.claude/skills/release/SKILL.md)。
 
 CUDA 版は cuBLAS などの DLL を同梱していないため、CUDA Toolkit 13 が入っている PC でだけ起動する。
 

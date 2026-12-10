@@ -8,6 +8,7 @@ import {
   type LevelEvent,
   type LiveEvent,
   type ModelStatus,
+  processingLabel,
   type Settings,
   type Status,
 } from "../api";
@@ -47,6 +48,8 @@ function RecordingView(props: { status: Extract<Status, { state: "recording" }>;
           🎤 {status.device_name}
         </span>
       </div>
+      {processingLabel(status.processing) && <p className="rec-processing">{processingLabel(status.processing)}</p>}
+      {status.processing.note && <div className="banner banner-warn">{status.processing.note}</div>}
 
       <Waveform values={wave} thresholdDb={settings.silence_threshold_db} />
       <LevelMeter rmsDb={level?.rms_db ?? -100} peakDb={level?.peak_db ?? -100} thresholdDb={settings.silence_threshold_db} />
@@ -125,8 +128,14 @@ function IdleView(props: { settings: Settings; models: ModelStatus[]; onOpenSett
   );
 }
 
-export function Recorder(props: { status: Status; settings: Settings; onOpenSettings: () => void; onOpenHistory: (id: string) => void }) {
-  const { status, settings, onOpenSettings, onOpenHistory } = props;
+export function Recorder(props: {
+  status: Status;
+  settings: Settings;
+  onSegmentNewlinesChange: (on: boolean) => void;
+  onOpenSettings: () => void;
+  onOpenHistory: (id: string) => void;
+}) {
+  const { status, settings, onSegmentNewlinesChange, onOpenSettings, onOpenHistory } = props;
   const [models, setModels] = useState<ModelStatus[]>([]);
 
   // Refresh model availability whenever we come back to idle.
@@ -156,7 +165,7 @@ export function Recorder(props: { status: Status; settings: Settings; onOpenSett
     case "done":
       return (
         <div>
-          <ResultPanel entry={status.entry} />
+          <ResultPanel entry={status.entry} segmentNewlines={settings.segment_newlines} onSegmentNewlinesChange={onSegmentNewlinesChange} />
           <div className="row center">
             <button type="button" onClick={() => api.startRecording()}>
               新しく録音

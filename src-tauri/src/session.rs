@@ -15,7 +15,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 
 use crate::audio::beep::{self, Tone};
-use crate::audio::capture::{Capture, CaptureShared};
+use crate::audio::capture::{Capture, CaptureShared, Processing};
 use crate::audio::{levels, resample};
 use crate::history::{History, HistoryEntry};
 use crate::models;
@@ -46,6 +46,7 @@ pub enum Status {
     Recording {
         device_name: String,
         sample_rate: u32,
+        processing: Processing,
         live: bool,
     },
     Transcribing {
@@ -181,20 +182,21 @@ pub fn start(app: &AppHandle) {
         let settings = state(&app).settings.lock().unwrap().clone();
         // Beep before opening the mic so the tone is not recorded.
         play_tone(settings.sounds_enabled, Tone::Start);
-        let capture = match Capture::start(settings.input_device.as_deref()) {
-            Ok(c) => c,
-            Err(e) => {
-                *state(&app).phase.lock().unwrap() = Phase::Idle;
-                set_status(
-                    &app,
-                    Status::Error {
-                        message: format!("{e:#}"),
-                        entry_id: None,
-                    },
-                );
-                return;
-            }
-        };
+        let capture =
+            match Capture::start(settings.input_device.as_deref(), settings.voice_processing) {
+                Ok(c) => c,
+                Err(e) => {
+                    *state(&app).phase.lock().unwrap() = Phase::Idle;
+                    set_status(
+                        &app,
+                        Status::Error {
+                            message: format!("{e:#}"),
+                            entry_id: None,
+                        },
+                    );
+                    return;
+                }
+            };
         preload_model(&app, &settings);
 
         let stop_flag = Arc::new(AtomicBool::new(false));
@@ -217,6 +219,7 @@ pub fn start(app: &AppHandle) {
         let status = Status::Recording {
             device_name: capture.device_name.clone(),
             sample_rate: capture.sample_rate,
+            processing: capture.processing.clone(),
             live: settings.live_enabled,
         };
         let recording = Box::new(Recording {
@@ -479,6 +482,7 @@ pub fn stop(app: &AppHandle) {
     } = *rec;
     let rate = capture.sample_rate;
     let device_name = capture.device_name.clone();
+    let processing = capture.processing.clone();
     let samples = capture.stop();
     let duration_ms = samples.len() as u64 * 1000 / rate.max(1) as u64;
 
@@ -512,7 +516,7 @@ pub fn stop(app: &AppHandle) {
             &samples,
             rate,
             &device_name,
-            duration_ms,
+            processing,
             cancel_flag.clone(),
         );
         *state(&app).phase.lock().unwrap() = Phase::Idle;
@@ -551,10 +555,11 @@ fn transcribe_new(
     samples: &[f32],
     rate: u32,
     device_name: &str,
-    duration_ms: u64,
+    processing: Processing,
     cancel: Arc<AtomicBool>,
 ) -> std::result::Result<HistoryEntry, TranscribeError> {
     let st = state(app);
+    let duration_ms = samples.len() as u64 * 1000 / rate.max(1) as u64;
     let audio = resample::to_whisper_rate(samples, rate).map_err(|e| (e, None))?;
     let id = History::new_id();
     st.history.save_audio(&id, &audio).map_err(|e| (e, None))?;
@@ -564,6 +569,7 @@ fn transcribe_new(
         created_at: chrono::Local::now().to_rfc3339(),
         duration_ms,
         device_name: device_name.to_string(),
+        audio_processing: processing,
         model: String::new(),
         transcript: Default::default(),
         text: String::new(),
@@ -610,7 +616,7 @@ fn run_transcription(
     let transcript = transcriber.transcribe(audio_16k, &options, cancel)?;
     entry.processing_ms = started.elapsed().as_millis() as u64;
     entry.model = model_id.to_string();
-    entry.text = transcript.text();
+    entry.text = transcript.text(settings.segment_newlines);
     entry.transcript = transcript;
     entry.warning = None;
     st.history.save(entry)?;

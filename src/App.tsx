@@ -49,6 +49,10 @@ export default function App() {
 
   if (!settings) return null;
 
+  const setSegmentNewlines = async (on: boolean) => {
+    setSettings(await api.setSettings({ ...settings, segment_newlines: on }));
+  };
+
   return (
     <div className="app">
       <nav className="tabs">
@@ -64,6 +68,7 @@ export default function App() {
           <Recorder
             status={status}
             settings={settings}
+            onSegmentNewlinesChange={setSegmentNewlines}
             onOpenSettings={() => setView("settings")}
             onOpenHistory={(id) => {
               setHistoryId(id);
@@ -71,7 +76,15 @@ export default function App() {
             }}
           />
         )}
-        {view === "history" && <History status={status} selectedId={historyId} onSelect={setHistoryId} />}
+        {view === "history" && (
+          <History
+            status={status}
+            selectedId={historyId}
+            onSelect={setHistoryId}
+            segmentNewlines={settings.segment_newlines}
+            onSegmentNewlinesChange={setSegmentNewlines}
+          />
+        )}
         {view === "settings" && <Settings settings={settings} onSaved={setSettings} />}
       </main>
     </div>

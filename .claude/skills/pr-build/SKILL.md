@@ -1,6 +1,6 @@
 ---
 name: pr-build
-description: 作業ブランチの PR を用意し、ラベル build を付けて CI がビルドした Windows(標準の Vulkan 版と CUDA 版)と macOS のインストーラのリンクを PR 本文に貼る。「PR にビルドしたバイナリを付けて」「動作確認用のインストーラが欲しい」「CUDA 版 / Mac 版をビルドして」等の依頼で使う。CUDA 版と Mac 版を出す唯一の経路(開発機では作れない)。
+description: 作業ブランチの PR を用意し、ラベル build(CUDA 版も要るときは build-cuda)を付けて CI がビルドした Windows(標準の Vulkan 版と、指定時は CUDA 版)と macOS のインストーラのリンクを PR 本文に貼る。「PR にビルドしたバイナリを付けて」「動作確認用のインストーラが欲しい」「CUDA 版 / Mac 版をビルドして」等の依頼で使う。CUDA 版と Mac 版を出す唯一の経路(開発機では作れない)。
 ---
 
 # PR にビルド済みインストーラを付ける
@@ -15,8 +15,10 @@ description: 作業ブランチの PR を用意し、ラベル build を付け�
 - **CUDA 版と Mac 版は開発機では作れない**(NVIDIA GPU と Mac がない)。Windows の標準版(Vulkan)は開発機でも
   `pnpm tauri build --features vulkan` で作れるが(README の Ninja の手順が要る)、人に渡すものは CI で作る(どのコミットか追える)
 - **ビルドは `.github/workflows/build.yml` の `pull_request` の `labeled` トリガで起こす**(base=main の PR に
-  ラベル `build` を付けると、win / win-cuda / mac-arm64 の 3 種類が並んで走る)。
-  PR の作成・push では check(lint・型チェック・Rust のテスト)だけが走る
+  ラベル `build` を付けると win / mac-arm64 が、ラベル `build-cuda` を付けると win / win-cuda / mac-arm64 の
+  3 種類が並んで走る)。PR の作成・push では check(lint・型チェック・Rust のテスト)だけが走る
+- **CUDA 版は既定で作らない。** ユーザーが CUDA 版を求めたとき(「CUDA 版も」「GPU の処理を変えた」など)だけ
+  `build-cuda` を使う。迷ったら `build` にして、CUDA 版が要るか聞く
 - クラウドセッションのトークンでは `workflow_dispatch` が 403 で落ちる。**dispatch に頼らない**
 - **ユーザーに頼まれたときだけラベルを付ける。** private リポジトリの Actions 時間は Windows が 2 倍、
   macOS が 10 倍で数えられ、CUDA のビルドは 1 時間前後かかる。Artifacts もアカウントの容量を食う(7 日で消える)
@@ -58,15 +60,18 @@ gh pr list --head <branch> --state all --json number,title,state,url
 
 ## Phase 2: ラベルを付けてビルドを起動する
 
+`<label>` は `build`(標準版と Mac 版)か `build-cuda`(CUDA 版も)。
+
 ```bash
-gh label create build --color 0e8a16 --description "CI で配布物をビルドする" 2>/dev/null || true
-gh pr edit <番号> --add-label build
+gh label create build --color 0e8a16 --description "CI で配布物をビルドする(Windows 標準版・Mac 版)" 2>/dev/null || true
+gh label create build-cuda --color 0e8a16 --description "CI で配布物をビルドする(CUDA 版も含む。1 時間前後)" 2>/dev/null || true
+gh pr edit <番号> --add-label <label>
 ```
 
 すでに付いているなら、外してから付け直す(付いたままの push ではビルドし直さない):
 
 ```bash
-gh pr edit <番号> --remove-label build && gh pr edit <番号> --add-label build
+gh pr edit <番号> --remove-label <label> && gh pr edit <番号> --add-label <label>
 ```
 
 ## Phase 3: ビルドの完了を待つ
@@ -102,7 +107,7 @@ Phase 1 の本文のプレースホルダを差し替えて `gh pr edit <番号>
 
 - **[Actions run #<run_number>](<run url>)** → ページ下部の Artifacts から取得
   - `simplewhisper-win` … Windows の標準版。GPU(NVIDIA / AMD / Intel)を Vulkan で使い、設定で CPU に切り替えられる
-  - `simplewhisper-win-cuda` … NVIDIA GPU を CUDA で使う追加の版。**確認用に Compute Capability 8.6 の GPU(RTX 30 シリーズなど)向けだけをビルドしている**(ほかの世代の NVIDIA GPU では動かないことがある。全世代向けはリリースで作る)。**CUDA Toolkit 13 が入っている PC でだけ起動する**
+  - `simplewhisper-win-cuda`(`build-cuda` のときだけ) … NVIDIA GPU を CUDA で使う追加の版。**確認用に Compute Capability 8.6 の GPU(RTX 30 シリーズなど)向けだけをビルドしている**(ほかの世代の NVIDIA GPU では動かないことがある。全世代向けはリリースで作る)。**CUDA Toolkit 13 が入っている PC でだけ起動する**
     (cuBLAS などの DLL を同梱していないため)
   - `simplewhisper-mac-arm64` … Apple Silicon の Mac(Metal を使う)
 

@@ -41,6 +41,28 @@ log = "0.4"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 whisper-rs = { version = "0.16", features = ["metal"] }
+# Voice-processing capture (src/audio/voice_macos.rs).
+objc2 = "0.6"
+block2 = "0.6"
+objc2-avf-audio = "0.3"
+objc2-audio-toolbox = "0.3"
+objc2-core-audio = "0.3"
+objc2-core-foundation = "0.3"
+
+# Speech-category WASAPI capture (src/audio/voice_windows.rs).
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Devices_FunctionDiscovery",
+    "Win32_Foundation",
+    "Win32_Media_Audio",
+    "Win32_Media_KernelStreaming",
+    "Win32_Security",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+    "Win32_UI_Shell_PropertiesSystem",
+] }
 
 [dev-dependencies]
 tempfile = "3"
