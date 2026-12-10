@@ -19,7 +19,7 @@ description: 作業ブランチの PR を用意し、ラベル build を付け�
   PR の作成・push では check(lint・型チェック・Rust のテスト)だけが走る
 - クラウドセッションのトークンでは `workflow_dispatch` が 403 で落ちる。**dispatch に頼らない**
 - **ユーザーに頼まれたときだけラベルを付ける。** private リポジトリの Actions 時間は Windows が 2 倍、
-  macOS が 10 倍で数えられ、CUDA のビルドは 2 時間以上かかる。Artifacts もアカウントの容量を食う(7 日で消える)
+  macOS が 10 倍で数えられ、CUDA のビルドは 1 時間前後かかる。Artifacts もアカウントの容量を食う(7 日で消える)
 
 ## Phase 0: 事前チェック
 
@@ -79,7 +79,7 @@ gh run view <run id> --json jobs --jq '.jobs[] | "\(.name) \(.status) \(.conclus
 
 - 目的の run は `headSha` がブランチ HEAD と一致し、ジョブ一覧に `build (win)` などが走っている
   (skipped でない)もの。push で起きた run は check だけ
-- 目安: win は約 20 分、mac-arm64 は数分〜15 分、win-cuda は約 2 時間 20 分(CUDA の全 GPU 世代ぶんのコンパイル。Windows は 2 倍で数えるので、1 回で Actions 時間を約 280 分使う)
+- 目安: win は約 20 分、mac-arm64 は数分〜15 分、win-cuda は 1 時間前後(PR では GPU 世代を 8.6 だけに絞っている。全世代を作るリリースは約 2 時間 20 分)
 - 待ち方は `gh run watch <run id> --exit-status`(バックグラウンド実行)か、数分おきの確認。sleep の連打はしない
 - 一部の種類だけ落ちた場合は、**通った種類のリンクは貼ってよい**。落ちた種類はログ
   (`gh run view <run id> --log-failed`)を読んで、原因を PR 本文とユーザーへの報告に書く
@@ -102,7 +102,7 @@ Phase 1 の本文のプレースホルダを差し替えて `gh pr edit <番号>
 
 - **[Actions run #<run_number>](<run url>)** → ページ下部の Artifacts から取得
   - `simplewhisper-win` … Windows の標準版。GPU(NVIDIA / AMD / Intel)を Vulkan で使い、設定で CPU に切り替えられる
-  - `simplewhisper-win-cuda` … NVIDIA GPU を CUDA で使う追加の版。**CUDA Toolkit 13 が入っている PC でだけ起動する**
+  - `simplewhisper-win-cuda` … NVIDIA GPU を CUDA で使う追加の版。**確認用に Compute Capability 8.6 の GPU(RTX 30 シリーズなど)向けだけをビルドしている**(ほかの世代の NVIDIA GPU では動かないことがある。全世代向けはリリースで作る)。**CUDA Toolkit 13 が入っている PC でだけ起動する**
     (cuBLAS などの DLL を同梱していないため)
   - `simplewhisper-mac-arm64` … Apple Silicon の Mac(Metal を使う)
 

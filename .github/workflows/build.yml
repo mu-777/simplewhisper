@@ -107,9 +107,11 @@ jobs:
             bundles: dmg
     runs-on: ${{ matrix.os }}
     env:
-      # whisper-rs-sys は CMAKE_* の環境変数を whisper.cpp の CMake にそのまま渡す。CUDA の対象 GPU 世代を
-      # 絞ってビルド時間を抑える(Turing / Ampere / Ada / Hopper)
-      CMAKE_CUDA_ARCHITECTURES: "75;86;89;90"
+      # whisper-rs-sys は CMAKE_* の環境変数を whisper.cpp の CMake にそのまま渡す。CUDA の対象 GPU 世代:
+      #   - リリース: Turing / Ampere / Ada / Hopper(75;86;89;90)。全世代で約 2 時間 20 分かかる
+      #   - PR(ラベル `build`)・手動実行: 動作確認に使う RTX 3050 Laptop(8.6)だけにして時間を抑える。
+      #     確認用の GPU が変わったらここを直す(nvidia-smi --query-gpu=name,compute_cap --format=csv)
+      CMAKE_CUDA_ARCHITECTURES: ${{ inputs.release_tag != '' && '75;86;89;90' || '86' }}
     steps:
       - uses: actions/checkout@v7
         with:

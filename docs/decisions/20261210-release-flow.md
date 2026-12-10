@@ -17,6 +17,7 @@ tags: [release, ci, build]
 - リリースの合図は「main に載った version の変化」。`release.yml` がタグを作り、`build.yml` を workflow_call で呼んで Release を公開する。タグは人もエージェントも打たない
 - Windows のビルド(Vulkan 版・CUDA 版)は CMake のジェネレーターを Ninja(`CMAKE_GENERATOR=Ninja`)にし、短い target ディレクトリ(CI は `C:/t`)でビルドする。手元で Vulkan 版を作るときも同じ
 - CUDA 版は CUDA 13(CI は 13.3.1)でビルドする。動かすには CUDA Toolkit 13 と、それに対応した NVIDIA ドライバが要る
+- CUDA の対象 GPU 世代(`CMAKE_CUDA_ARCHITECTURES`)は、リリースでは Turing / Ampere / Ada / Hopper(75;86;89;90)、PR のビルドでは動作確認に使う GPU(RTX 3050 Laptop、8.6)だけにする。全世代のビルドは約 2 時間 20 分かかり、Windows は 2 倍で数えるので 1 回で Actions 時間を約 280 分使う(無料枠は月 2,000 分)
 - CI のビルドには `SIMPLEWHISPER_BUILD`(種類とコミット、またはタグ)を埋め込み、設定画面の「実行環境」に出す。版番号そのものは書き換えない
 
 ## 理由

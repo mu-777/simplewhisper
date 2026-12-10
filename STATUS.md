@@ -15,8 +15,8 @@ Windows / macOS で動く、ホットキーで呼び出すローカル文字起�
 ## 次にやること
 1. Vulkan 版のインストーラで、実際の声で録音から文字起こしまで通るか確認する(ユーザー)
 2. ライブ表示を ON にして、実際の声で仮テキストが出るか、録音中の負荷を確認する
-3. CUDA 版・Mac 版を、NVIDIA の PC と Apple Silicon の Mac を持つ人に試してもらう(PR #1 本文の Artifacts のリンク)
-4. CUDA 版のビルドが約 2 時間 20 分かかる。対象の GPU 世代(`CMAKE_CUDA_ARCHITECTURES`)を絞るか検討する
+3. CUDA 版を RTX 3050 Laptop の PC で試す(ユーザー)。その PC は CUDA Toolkit 12.4 なので、先に CUDA Toolkit 13 を入れる(ドライバ 591.74 は CUDA 13.1 まで対応で足りる)。PR のビルドは 8.6 だけに絞ったので、ラベル `build` を付け直して作った win-cuda を使う
+4. Mac 版を Apple Silicon の Mac を持つ人に試してもらう(PR #1 本文の Artifacts のリンク)
 
 ## 課題・ブロッカー
 - なし
@@ -24,5 +24,6 @@ Windows / macOS で動く、ホットキーで呼び出すローカル文字起�
 ## 未決事項
 - CUDA 版と macOS 版を誰の環境でいつ確認するか
 - 既定の認識言語は仮に日本語、既定のモデルは仮に Small、「GPU を使う」の既定は仮に ON にした(内蔵 GPU では CPU より遅いことがある)
+- リリースの CUDA 版に RTX 50 シリーズ(Blackwell、120)を足すか(今は Hopper の汎用コードから実行時に変換して動く見込み。足すとリリースの CUDA ビルドが 2〜3 割延びる)
 - CUDA 版は VS 2022 の runner(windows-2022)でビルドしている。runner から VS 2022 が消える前に、新しい MSVC に対応した CUDA へ上げる
 - アプリのアイコンは Tauri の初期アイコンのまま
