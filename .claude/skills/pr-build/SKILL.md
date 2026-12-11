@@ -20,8 +20,8 @@ description: 作業ブランチの PR を用意し、ラベル build(CUDA 版も
 - **CUDA 版は既定で作らない。** ユーザーが CUDA 版を求めたとき(「CUDA 版も」「GPU の処理を変えた」など)だけ
   `build-cuda` を使う。迷ったら `build` にして、CUDA 版が要るか聞く
 - クラウドセッションのトークンでは `workflow_dispatch` が 403 で落ちる。**dispatch に頼らない**
-- **ユーザーに頼まれたときだけラベルを付ける。** private リポジトリの Actions 時間は Windows が 2 倍、
-  macOS が 10 倍で数えられ、CUDA のビルドは 1 時間前後かかる。Artifacts もアカウントの容量を食う(7 日で消える)
+- **ユーザーに頼まれたときだけラベルを付ける。** ビルドは win で約 20 分、CUDA は 1 時間前後かかり、その間 runner が
+  埋まる(リポジトリは public なので Actions の時間は無料)。Artifacts は 7 日で消える
 
 ## Phase 0: 事前チェック
 
@@ -112,7 +112,7 @@ Phase 1 の本文のプレースホルダを差し替えて `gh pr edit <番号>
   - `simplewhisper-mac-arm64` … Apple Silicon の Mac(Metal を使う)
 
 設定画面の「実行環境」に `<種類>-<コミット>` が出るので、インストール後もどのビルドか分かる。
-ダウンロードには GitHub へのログインとリポジトリの閲覧権限が要り、Artifact は 7 日で失効する。
+ダウンロードには GitHub へのログインが要り、Artifact は 7 日で失効する。
 未署名なので、Windows では SmartScreen の警告(「詳細情報」→「実行」)、macOS では「壊れているため開けません」が出る
 (`xattr -cr /Applications/simplewhisper.app` で開ける)。
 ```

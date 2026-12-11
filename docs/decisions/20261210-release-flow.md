@@ -17,13 +17,13 @@ tags: [release, ci, build]
 - リリースの合図は「main に載った version の変化」。`release.yml` がタグを作り、`build.yml` を workflow_call で呼んで Release を公開する。タグは人もエージェントも打たない
 - Windows のビルド(Vulkan 版・CUDA 版)は CMake のジェネレーターを Ninja(`CMAKE_GENERATOR=Ninja`)にし、短い target ディレクトリ(CI は `C:/t`)でビルドする。手元で Vulkan 版を作るときも同じ
 - CUDA 版は CUDA 13(CI は 13.3.1)でビルドする。動かすには CUDA Toolkit 13 と、それに対応した NVIDIA ドライバが要る
-- CUDA の対象 GPU 世代(`CMAKE_CUDA_ARCHITECTURES`)は、リリースでは Turing / Ampere / Ada / Hopper(75;86;89;90)、PR のビルドでは動作確認に使う GPU(RTX 3050 Laptop、8.6)だけにする。全世代のビルドは約 2 時間 20 分かかり、Windows は 2 倍で数えるので 1 回で Actions 時間を約 280 分使う(無料枠は月 2,000 分)
+- CUDA の対象 GPU 世代(`CMAKE_CUDA_ARCHITECTURES`)は、リリースでは Turing / Ampere / Ada / Hopper(75;86;89;90)、PR のビルドでは動作確認に使う GPU(RTX 3050 Laptop、8.6)だけにする。全世代のビルドは約 2 時間 20 分かかり、確認のたびに待つには長すぎる
 - CI のビルドには `SIMPLEWHISPER_BUILD`(種類とコミット、またはタグ)を埋め込み、設定画面の「実行環境」に出す。版番号そのものは書き換えない
 
 ## 理由
 
 - CUDA 版と Mac 版は開発機(NVIDIA GPU なし、Mac なし)では作れない。CI なら 3 種類を同じ手順で作れ、どのコミットのものか追える
-- private リポジトリの Actions 時間は Windows が 2 倍、macOS が 10 倍で数えられ、CUDA のビルドは 2 時間以上かかる。push のたびに全種類を作ると無料枠をすぐ使い切るので、ビルドは明示的な合図(ラベル)のときだけにした
+- ビルドは時間がかかる(win 約 20 分、CUDA は PR で 1 時間前後、リリースで 2 時間以上)。push のたびに全種類を作ると runner が埋まり、check や次のビルドが待たされるので、ビルドは明示的な合図(ラベル)のときだけにした。CUDA 版は要るときだけ(ラベル `build-cuda`)にした。リポジトリは 2026-12-11 から public で、標準の runner の Actions 時間と Artifacts は無料(private だったときは Windows 2 倍・macOS 10 倍で数えられ、月 2,000 分の無料枠をすぐ使い切るのも理由だった)
 - ラベルとリリースの合図を「PR の操作」と「main への版の変化」に置くと、workflow_dispatch や main・タグへの push の権限が無いクラウドセッションのエージェントでも、作業ブランチへの push と PR だけで完結する(mu-777/stepcut・dayglassbar と同じ方式)
 - whisper.cpp の Vulkan 版は、シェーダー生成ツールを入れ子の CMake(ExternalProject)で作る。リポジトリの target の下だとパスが Windows の上限(260 文字、CMake のオブジェクトは 250 文字)を超え、Visual Studio ジェネレーターでは入れ子の MSBuild のファイル追跡も失敗した(パスを短くしても直らない)。Ninja + 短いディレクトリで通ることを開発機と CI で確認した
 - CUDA 版は、Visual Studio ジェネレーターだと CUDA の Visual Studio 統合(BuildCustomizations の props)に頼る。runner の Visual Studio が 2026 になり、CUDA 12.9 の統合が入らずに落ちた。Ninja なら統合を使わず nvcc を直接呼ぶ。ただし CUDA 13.3 の nvcc も VS 2026 の MSVC(19.52)では異常終了する(`cudafe++` が ACCESS_VIOLATION)ので、CUDA 版だけ VS 2022 の runner(`windows-2022`)でビルドする。runner から VS 2022 が消える前に、新しい MSVC に対応した CUDA へ上げる
@@ -31,7 +31,7 @@ tags: [release, ci, build]
 
 ## 不採用案と理由(逆戻りガード)
 
-- **PR の push のたびに全種類をビルドする**(dayglassbar 方式) — Actions 時間(macOS 10 倍、CUDA 2 時間以上)と Artifacts の容量をすぐ使い切る
+- **PR の push のたびに全種類をビルドする**(dayglassbar 方式) — CUDA は 1 時間以上かかり、runner が埋まる。動作確認したいときにだけ作れば足りる(private だった間は Actions の無料枠も理由だった)
 - **タグの push でリリースのビルドを起動する** — GITHUB_TOKEN が作ったタグは workflow を起こさない。release.yml から workflow_call で直接呼ぶ
 - **release.yml に paths フィルタを付ける** — CHANGELOG の確認で落ちたあと、package.json 以外を直した push でやり直せなくなる
 - **非リリースのビルドで版番号に SHA を足す**(stepcut 方式) — 上記の Windows インストーラの版の制約。ビルド識別子は `SIMPLEWHISPER_BUILD` で渡す
@@ -42,6 +42,6 @@ tags: [release, ci, build]
 
 ## 前提と再検討の条件
 
-- リポジトリが private で、Actions と Artifacts が無料枠の範囲であることが前提。public にするか有料プランにしたら、PR ごとのビルドを再検討してよい
+- リポジトリは public(Actions の時間と Artifacts は無料)。private に戻すなら、Windows 2 倍・macOS 10 倍の数え方と月 2,000 分の無料枠を踏まえ、リリースや CUDA のビルドの頻度を見直す
 - CUDA 版の配布方法(DLL 同梱、ggml の実行時バックエンド読み込みで 1 つにまとめる、など)は未決。決まったら build.yml の win-cuda と、この記録を更新する
 - コード署名(Windows の SmartScreen、macOS の公証)はしていない。配布先が広がったら検討する

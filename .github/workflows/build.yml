@@ -15,9 +15,10 @@ name: build
 #   win-cuda(NVIDIA 向けの追加の版。CUDA Toolkit 13 が要る)、mac-arm64(dmg。Metal は常に有効)
 #
 # ラベルで起動する理由(逆戻りガード):
-#   - private リポジトリの Actions 時間は Windows が 2 倍、macOS が 10 倍で数えられ、CUDA のビルドは
-#     2 時間以上かかる。push のたびに全種類を作るとすぐ枠を使い切る
-#   - Artifacts はアカウントの容量を食う。保存は 7 日にしている
+#   - ビルドは時間がかかる(win 約 20 分、CUDA は PR で 1 時間前後、リリースで 2 時間以上)。push の
+#     たびに全種類を作ると、runner が埋まって check や次のビルドが待たされる(リポジトリは public なので
+#     Actions の時間そのものは無料)
+#   - Artifacts は 7 日で消している
 #   - エージェントのトークンでは workflow_dispatch を叩けない環境がある(クラウドセッション)ので、
 #     「PR にラベルを付ければバイナリが付く」形にしてある(手順は .claude/skills/pr-build/SKILL.md)
 

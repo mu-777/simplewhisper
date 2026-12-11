@@ -21,8 +21,8 @@ description: 新しい版をリリースする(CHANGELOG を書く → 版を上
   `pnpm version` はフックの扱いが違う)
 - **タグは push しない。打つのは CI**。main にも直接 push しない(クラウドセッションではどちらも 403)。
   作業ブランチへの push と PR の作成で完結する
-- リリースのビルドは private リポジトリの Actions 時間を多く使う(macOS は 10 倍で数える、CUDA は 2 時間以上)。
-  1 回のリリースでおよそ数百分ぶん。小さな修正をまとめてから出す
+- リリースのビルドは CUDA が全世代で 2 時間以上かかる(リポジトリは public なので Actions の時間は無料)。
+  小さな修正をまとめてから出す
 - 経緯と不採用案: [docs/decisions/20261210-release-flow.md](../../../docs/decisions/20261210-release-flow.md)
 
 ## Phase 0: 事前チェック
