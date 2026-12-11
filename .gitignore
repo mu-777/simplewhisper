@@ -28,3 +28,6 @@ test-assets/
 .DS_Store
 *.suo
 *.sw?
+
+# pnpm screenshot
+.screenshots/

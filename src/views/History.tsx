@@ -7,8 +7,14 @@ function formatDate(iso: string): string {
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleString();
 }
 
-export function History(props: { status: Status; selectedId: string | null; onSelect: (id: string | null) => void }) {
-  const { status, selectedId, onSelect } = props;
+export function History(props: {
+  status: Status;
+  selectedId: string | null;
+  onSelect: (id: string | null) => void;
+  segmentNewlines: boolean;
+  onSegmentNewlinesChange: (on: boolean) => void;
+}) {
+  const { status, selectedId, onSelect, segmentNewlines, onSegmentNewlinesChange } = props;
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
 
@@ -53,6 +59,8 @@ export function History(props: { status: Status; selectedId: string | null; onSe
         <ResultPanel
           key={`${selected.id}-${selected.model}-${selected.processing_ms}`}
           entry={selected}
+          segmentNewlines={segmentNewlines}
+          onSegmentNewlinesChange={onSegmentNewlinesChange}
           busy={busy}
           onChange={(e) => setEntries((list) => list.map((x) => (x.id === e.id ? e : x)))}
         />

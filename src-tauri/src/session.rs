@@ -15,12 +15,13 @@ use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 
 use crate::audio::beep::{self, Tone};
-use crate::audio::capture::{Capture, CaptureShared};
+use crate::audio::capture::{Capture, CaptureShared, Processing};
 use crate::audio::{levels, resample};
 use crate::history::{History, HistoryEntry};
 use crate::models;
 use crate::settings::Settings;
-use crate::transcribe::whisper::WhisperEngine;
+use crate::transcribe::whisper::{self, BackendInfo};
+use crate::transcribe::worker::{self, WorkerTranscriber};
 use crate::transcribe::{self, TranscribeOptions, Transcriber};
 
 pub const EVENT_STATUS: &str = "status";
@@ -46,7 +47,10 @@ pub enum Status {
     Recording {
         device_name: String,
         sample_rate: u32,
+        processing: Processing,
         live: bool,
+        /// Recording is paused: audio is not kept until it resumes.
+        paused: bool,
     },
     Transcribing {
         duration_ms: u64,
@@ -111,7 +115,10 @@ pub struct AppState {
     pub config_dir: PathBuf,
     pub models_dir: PathBuf,
     pub history: History,
-    pub engine: Arc<WhisperEngine>,
+    /// This executable, started with `--transcribe-worker` to run Whisper (transcribe/worker.rs).
+    pub worker_exe: PathBuf,
+    /// Backend information, gathered once (it needs a worker process).
+    backend: Mutex<Option<BackendInfo>>,
     phase: Mutex<Phase>,
     last_status: Mutex<Status>,
     /// Cancel flags of running model downloads, by model id.
@@ -125,7 +132,8 @@ impl AppState {
             config_dir,
             models_dir: data_dir.join("models"),
             history: History::new(data_dir.join("history")),
-            engine: Arc::new(WhisperEngine::new()),
+            worker_exe: std::env::current_exe().unwrap_or_default(),
+            backend: Mutex::new(None),
             phase: Mutex::new(Phase::Idle),
             last_status: Mutex::new(Status::Idle),
             downloads: Mutex::new(Default::default()),
@@ -181,21 +189,21 @@ pub fn start(app: &AppHandle) {
         let settings = state(&app).settings.lock().unwrap().clone();
         // Beep before opening the mic so the tone is not recorded.
         play_tone(settings.sounds_enabled, Tone::Start);
-        let capture = match Capture::start(settings.input_device.as_deref()) {
-            Ok(c) => c,
-            Err(e) => {
-                *state(&app).phase.lock().unwrap() = Phase::Idle;
-                set_status(
-                    &app,
-                    Status::Error {
-                        message: format!("{e:#}"),
-                        entry_id: None,
-                    },
-                );
-                return;
-            }
-        };
-        preload_model(&app, &settings);
+        let capture =
+            match Capture::start(settings.input_device.as_deref(), settings.voice_processing) {
+                Ok(c) => c,
+                Err(e) => {
+                    *state(&app).phase.lock().unwrap() = Phase::Idle;
+                    set_status(
+                        &app,
+                        Status::Error {
+                            message: format!("{e:#}"),
+                            entry_id: None,
+                        },
+                    );
+                    return;
+                }
+            };
 
         let stop_flag = Arc::new(AtomicBool::new(false));
         let mut workers = vec![spawn_meter(
@@ -217,7 +225,9 @@ pub fn start(app: &AppHandle) {
         let status = Status::Recording {
             device_name: capture.device_name.clone(),
             sample_rate: capture.sample_rate,
+            processing: capture.processing.clone(),
             live: settings.live_enabled,
+            paused: false,
         };
         let recording = Box::new(Recording {
             capture,
@@ -247,31 +257,27 @@ pub fn start(app: &AppHandle) {
     });
 }
 
-/// Loads the models this recording will need in the background, so stop → text is quick.
-fn preload_model(app: &AppHandle, settings: &Settings) {
+/// Pauses or resumes the running recording. Ignored when not recording.
+pub fn set_paused(app: &AppHandle, paused: bool) {
     let st = state(app);
-    let engine = st.engine.clone();
-    let use_gpu = settings.use_gpu;
-    let mut paths = vec![];
-    if let Ok(p) = models::path_for_id(&st.models_dir, &settings.model) {
-        paths.push(p);
-    }
-    if settings.live_enabled
-        && let Ok(p) = models::path_for_id(&st.models_dir, &settings.live_model)
     {
-        paths.push(p);
+        let phase = st.phase.lock().unwrap();
+        let Phase::Recording(rec) = &*phase else {
+            return;
+        };
+        rec.capture.shared.paused.store(paused, Ordering::Relaxed);
     }
-    std::thread::spawn(move || {
-        let keep: Vec<_> = paths.iter().map(|p| (p.as_path(), use_gpu)).collect();
-        engine.retain(&keep);
-        for p in &paths {
-            if p.exists()
-                && let Err(e) = engine.load(p, use_gpu)
-            {
-                log::warn!("preload failed: {e:#}");
-            }
-        }
-    });
+    let mut status = st.status();
+    if let Status::Recording { paused: p, .. } = &mut status {
+        *p = paused;
+        set_status(app, status);
+    }
+}
+
+/// Pauses a running recording, or resumes a paused one.
+pub fn toggle_pause(app: &AppHandle) {
+    let paused = matches!(state(app).status(), Status::Recording { paused: true, .. });
+    set_paused(app, !paused);
 }
 
 fn spawn_meter(
@@ -294,7 +300,14 @@ fn spawn_meter(
                 read = buf.len();
                 fresh
             };
-            let elapsed_ms = shared.started.elapsed().as_millis() as u64;
+            // Paused: nothing is recorded, so the time, the silence warning and the waveform
+            // stand still until it resumes.
+            if shared.paused.load(Ordering::Relaxed) {
+                continue;
+            }
+            // Recorded length, not wall-clock time, so paused spans are not counted.
+            let elapsed_ms = read as u64 * 1000 / rate.max(1) as u64;
+            let wall_ms = shared.started.elapsed().as_millis() as u64;
             let rms_db = levels::to_db(levels::rms(&fresh));
             let peak = levels::peak(&fresh);
             let block_ms = if fresh.is_empty() {
@@ -311,7 +324,7 @@ fn spawn_meter(
                 clipping: peak >= levels::CLIP_LEVEL,
                 silent_ms: tracker.silent_ms(),
                 voiced_ms: tracker.voiced_ms(),
-                no_data: elapsed_ms.saturating_sub(last) > NO_DATA_MS,
+                no_data: wall_ms.saturating_sub(last) > NO_DATA_MS,
                 device_error: shared.error.lock().unwrap().clone(),
                 wave: peak.min(1.0),
             };
@@ -334,8 +347,9 @@ fn spawn_live(
         let Ok(model_path) = models::path_for_id(&st.models_dir, &settings.live_model) else {
             return;
         };
-        let engine = st.engine.clone();
-        let transcriber = engine.bind(model_path, settings.use_gpu);
+        // One worker for the whole recording; it ends with this thread.
+        let transcriber =
+            WorkerTranscriber::new(st.worker_exe.clone(), model_path, settings.use_gpu);
         let options = TranscribeOptions {
             language: language_option(&settings.language),
             initial_prompt: settings.initial_prompt(),
@@ -400,6 +414,30 @@ fn spawn_live(
             next = Instant::now() + LIVE_INTERVAL;
         }
     })
+}
+
+/// Backend and GPU information for the settings screen, gathered once in a worker process.
+pub fn backend_info(app: &AppHandle) -> BackendInfo {
+    let st = state(app);
+    if let Some(info) = st.backend.lock().unwrap().clone() {
+        return info;
+    }
+    let version = app.package_info().version.to_string();
+    match worker::backend_info(&st.worker_exe) {
+        Ok(mut info) => {
+            info.app_version = version;
+            *st.backend.lock().unwrap() = Some(info.clone());
+            info
+        }
+        Err(e) => BackendInfo {
+            gpu_backends: whisper::compiled_gpu_backends(),
+            gpu_devices: Vec::new(),
+            whisper_version: String::new(),
+            app_version: version,
+            build_id: option_env!("SIMPLEWHISPER_BUILD").map(str::to_string),
+            system_info: format!("取得できませんでした: {e:#}"),
+        },
+    }
 }
 
 fn language_option(lang: &str) -> Option<String> {
@@ -479,6 +517,7 @@ pub fn stop(app: &AppHandle) {
     } = *rec;
     let rate = capture.sample_rate;
     let device_name = capture.device_name.clone();
+    let processing = capture.processing.clone();
     let samples = capture.stop();
     let duration_ms = samples.len() as u64 * 1000 / rate.max(1) as u64;
 
@@ -512,7 +551,7 @@ pub fn stop(app: &AppHandle) {
             &samples,
             rate,
             &device_name,
-            duration_ms,
+            processing,
             cancel_flag.clone(),
         );
         *state(&app).phase.lock().unwrap() = Phase::Idle;
@@ -551,10 +590,11 @@ fn transcribe_new(
     samples: &[f32],
     rate: u32,
     device_name: &str,
-    duration_ms: u64,
+    processing: Processing,
     cancel: Arc<AtomicBool>,
 ) -> std::result::Result<HistoryEntry, TranscribeError> {
     let st = state(app);
+    let duration_ms = samples.len() as u64 * 1000 / rate.max(1) as u64;
     let audio = resample::to_whisper_rate(samples, rate).map_err(|e| (e, None))?;
     let id = History::new_id();
     st.history.save_audio(&id, &audio).map_err(|e| (e, None))?;
@@ -564,6 +604,7 @@ fn transcribe_new(
         created_at: chrono::Local::now().to_rfc3339(),
         duration_ms,
         device_name: device_name.to_string(),
+        audio_processing: processing,
         model: String::new(),
         transcript: Default::default(),
         text: String::new(),
@@ -600,7 +641,8 @@ fn run_transcription(
 ) -> Result<()> {
     let st = state(app);
     let model_path = models::path_for_id(&st.models_dir, model_id)?;
-    let transcriber = st.engine.bind(model_path, settings.use_gpu);
+    // A worker just for this transcription: it exits afterwards, giving back all GPU memory.
+    let transcriber = WorkerTranscriber::new(st.worker_exe.clone(), model_path, settings.use_gpu);
     let options = TranscribeOptions {
         language: language_option(&settings.language),
         initial_prompt: settings.initial_prompt(),
@@ -610,7 +652,7 @@ fn run_transcription(
     let transcript = transcriber.transcribe(audio_16k, &options, cancel)?;
     entry.processing_ms = started.elapsed().as_millis() as u64;
     entry.model = model_id.to_string();
-    entry.text = transcript.text();
+    entry.text = transcript.text(settings.segment_newlines);
     entry.transcript = transcript;
     entry.warning = None;
     st.history.save(entry)?;

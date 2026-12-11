@@ -1,6 +1,15 @@
 import { save } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
-import { api, errorMessage, formatDuration, type HistoryEntry, type ModelStatus } from "../api";
+import {
+  api,
+  errorMessage,
+  formatDuration,
+  type HistoryEntry,
+  type ModelStatus,
+  processingLabel,
+  type Segment,
+  transcriptText,
+} from "../api";
 
 function fileStem(entry: HistoryEntry): string {
   return `simplewhisper-${entry.id}`;
@@ -33,16 +42,33 @@ function AudioPlayer({ id }: { id: string }) {
   return <audio className="player" controls src={url} />;
 }
 
+/** True if `text` is the transcript as generated (in either line-break mode), i.e. not edited by hand. */
+function isGenerated(text: string, segments: Segment[]): boolean {
+  return text === transcriptText(segments, false) || text === transcriptText(segments, true);
+}
+
+/** What the text box shows for a stored text: an unedited transcript follows the line-break setting. */
+function displayText(stored: string, segments: Segment[], newlines: boolean): string {
+  return isGenerated(stored, segments) ? transcriptText(segments, newlines) : stored;
+}
+
 /** Editable transcription result with copy / save / replay / re-transcribe. */
-export function ResultPanel(props: { entry: HistoryEntry; busy?: boolean; onChange?: (e: HistoryEntry) => void }) {
-  const { entry, busy, onChange } = props;
-  const [text, setText] = useState(entry.text);
+export function ResultPanel(props: {
+  entry: HistoryEntry;
+  segmentNewlines: boolean;
+  onSegmentNewlinesChange: (on: boolean) => void;
+  busy?: boolean;
+  onChange?: (e: HistoryEntry) => void;
+}) {
+  const { entry, segmentNewlines, onSegmentNewlinesChange, busy, onChange } = props;
+  const segments = entry.transcript.segments;
+  const [text, setText] = useState(() => displayText(entry.text, segments, segmentNewlines));
   const [notice, setNotice] = useState<string | null>(null);
   const [models, setModels] = useState<ModelStatus[]>([]);
   const [model, setModel] = useState(entry.model);
   const [showSegments, setShowSegments] = useState(false);
 
-  useEffect(() => setText(entry.text), [entry.text]);
+  useEffect(() => setText(displayText(entry.text, segments, segmentNewlines)), [entry.text, segments, segmentNewlines]);
   useEffect(() => {
     Promise.all([api.listModels(), api.getSettings()]).then(([m, s]) => {
       const downloaded = m.filter((x) => x.downloaded);
@@ -61,6 +87,20 @@ export function ResultPanel(props: { entry: HistoryEntry; busy?: boolean; onChan
     if (text === entry.text) return;
     try {
       onChange?.(await api.updateHistoryText(entry.id, text));
+    } catch (e) {
+      flash(`保存できません: ${errorMessage(e)}`);
+    }
+  };
+
+  // Rebuilds the text from the segments in the chosen mode; the choice also applies to later results.
+  const toggleNewlines = async (on: boolean) => {
+    if (!isGenerated(text, segments) && !window.confirm("編集した内容を破棄して、区間から作り直しますか?")) return;
+    const next = transcriptText(segments, on);
+    setText(next);
+    onSegmentNewlinesChange(on);
+    if (next === entry.text) return;
+    try {
+      onChange?.(await api.updateHistoryText(entry.id, next));
     } catch (e) {
       flash(`保存できません: ${errorMessage(e)}`);
     }
@@ -111,6 +151,10 @@ export function ResultPanel(props: { entry: HistoryEntry; busy?: boolean; onChan
         onChange={(e) => setText(e.target.value)}
         onBlur={persist}
       />
+      <label className="check">
+        <input type="checkbox" checked={segmentNewlines} onChange={(e) => toggleNewlines(e.target.checked)} />
+        区間ごとに改行する
+      </label>
       <div className="row">
         <button type="button" className="primary" onClick={copy} disabled={!text}>
           コピー
@@ -141,6 +185,7 @@ export function ResultPanel(props: { entry: HistoryEntry; busy?: boolean; onChan
         {entry.model && ` ・ モデル ${entry.model} ・ 処理 ${(entry.processing_ms / 1000).toFixed(1)} 秒`}
         {entry.transcript.language && ` ・ 言語 ${entry.transcript.language}`}
         {` ・ マイク ${entry.device_name}`}
+        {processingLabel(entry.audio_processing) && ` ・ ${processingLabel(entry.audio_processing)}`}
       </p>
       {entry.transcript.segments.length > 0 && (
         <details open={showSegments} onToggle={(e) => setShowSegments(e.currentTarget.open)}>

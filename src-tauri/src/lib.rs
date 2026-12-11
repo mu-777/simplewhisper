@@ -43,6 +43,9 @@ pub fn hide_main_window(app: &AppHandle) {
     }
 }
 
+/// The tray menu's record item, kept so its hotkey label can follow the settings.
+struct TrayRecordItem(MenuItem<tauri::Wry>);
+
 /// Replaces the registered global hotkey.
 pub fn register_hotkey(app: &AppHandle, hotkey: &str) -> anyhow::Result<()> {
     let shortcut: Shortcut = hotkey
@@ -51,7 +54,19 @@ pub fn register_hotkey(app: &AppHandle, hotkey: &str) -> anyhow::Result<()> {
     let gs = app.global_shortcut();
     gs.unregister_all()?;
     gs.register(shortcut)?;
+    if let Some(item) = app.try_state::<TrayRecordItem>() {
+        show_hotkey_in_menu(&item.0, hotkey);
+    }
     Ok(())
+}
+
+/// Shows the hotkey beside the menu item (right-aligned on Windows, as key symbols on macOS).
+/// The accelerator only labels the item: the global shortcut is what records.
+fn show_hotkey_in_menu(item: &MenuItem<tauri::Wry>, hotkey: &str) {
+    if let Err(e) = item.set_accelerator(Some(hotkey)) {
+        log::warn!("cannot show hotkey {hotkey} in the tray menu: {e}");
+        let _ = item.set_accelerator(None::<&str>);
+    }
 }
 
 fn on_hotkey(app: &AppHandle, pressed: bool) {
@@ -86,11 +101,24 @@ fn on_hotkey(app: &AppHandle, pressed: bool) {
 
 fn build_tray(app: &tauri::App) -> tauri::Result<()> {
     let record = MenuItem::with_id(app, "record", "録音 / 停止", true, None::<&str>)?;
+    let hotkey = app
+        .state::<AppState>()
+        .settings
+        .lock()
+        .unwrap()
+        .hotkey
+        .clone();
+    show_hotkey_in_menu(&record, &hotkey);
+    app.manage(TrayRecordItem(record.clone()));
+    let pause = MenuItem::with_id(app, "pause", "一時停止 / 再開", true, None::<&str>)?;
     let history = MenuItem::with_id(app, "history", "履歴", true, None::<&str>)?;
     let settings = MenuItem::with_id(app, "settings", "設定", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "終了", true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(app, &[&record, &history, &settings, &separator, &quit])?;
+    let menu = Menu::with_items(
+        app,
+        &[&record, &pause, &history, &settings, &separator, &quit],
+    )?;
 
     let mut builder = TrayIconBuilder::with_id("main")
         .tooltip("simplewhisper")
@@ -106,6 +134,7 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
                     session::start(app);
                 }
             }
+            "pause" => session::toggle_pause(app),
             "history" => show_main_window(app, Some(View::History)),
             "settings" => show_main_window(app, Some(View::Settings)),
             "quit" => app.exit(0),
@@ -180,6 +209,7 @@ pub fn run() {
             commands::get_status,
             commands::start_recording,
             commands::stop_recording,
+            commands::pause_recording,
             commands::cancel_recording,
             commands::list_input_devices,
             commands::list_models,

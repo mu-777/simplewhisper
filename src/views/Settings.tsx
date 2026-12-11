@@ -207,12 +207,83 @@ function ModelManager(props: { settings: SettingsT; update: (p: Partial<Settings
   );
 }
 
+/** Registered terms, one per line in `settings.vocabulary` (Settings::initial_prompt reads it that way). */
+function VocabularyEditor(props: { vocabulary: string; update: (patch: Partial<SettingsT>) => void }) {
+  const { vocabulary, update } = props;
+  const [draft, setDraft] = useState("");
+  const terms = vocabulary
+    .split("\n")
+    .map((t) => t.trim())
+    .filter((t) => t !== "");
+
+  const save = (next: string[]) => update({ vocabulary: next.join("\n") });
+
+  // A pasted list (one per line, or separated by 、 or commas) adds each term.
+  const add = () => {
+    const added = draft
+      .split(/[\n、,，]/)
+      .map((t) => t.trim())
+      .filter((t) => t !== "" && !terms.includes(t));
+    setDraft("");
+    if (added.length > 0) save([...terms, ...new Set(added)]);
+  };
+
+  return (
+    <div className="field">
+      <span>単語登録</span>
+      <p className="muted small">
+        人名・社名・製品名・専門用語など、聞き取りを間違えやすい言葉を 1 つずつ登録すると、その言葉として認識されやすくなります。
+        文字起こしで出してほしい表記(漢字・カタカナ・英字)で登録してください。
+        <br />
+        例: 山田太郎、株式会社サンプル、Kubernetes、議事録、オンプレミス
+      </p>
+      <div className="row vocab-input">
+        <input
+          type="text"
+          value={draft}
+          placeholder="例: 株式会社サンプル"
+          aria-label="登録する単語"
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              add();
+            }
+          }}
+        />
+        <button type="button" onClick={add} disabled={!draft.trim()}>
+          追加
+        </button>
+      </div>
+      {terms.length === 0 ? (
+        <p className="muted small">まだ登録されていません</p>
+      ) : (
+        <ul className="vocab-list">
+          {terms.map((t) => (
+            <li key={t}>
+              {t}
+              <button
+                type="button"
+                className="vocab-remove"
+                aria-label={`${t} を削除`}
+                title="削除"
+                onClick={() => save(terms.filter((x) => x !== t))}
+              >
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export function Settings(props: { settings: SettingsT; onSaved: (s: SettingsT) => void }) {
   const { settings, onSaved } = props;
   const [devices, setDevices] = useState<InputDevice[]>([]);
   const [backend, setBackend] = useState<BackendInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [vocabulary, setVocabulary] = useState(settings.vocabulary);
 
   const loadDevices = useCallback(() => {
     api
@@ -278,6 +349,14 @@ export function Settings(props: { settings: SettingsT; onSaved: (s: SettingsT) =
           </div>
         </label>
         <label className="check">
+          <input type="checkbox" checked={settings.voice_processing} onChange={(e) => update({ voice_processing: e.target.checked })} />
+          OS の音声処理を使う(おすすめ)
+        </label>
+        <p className="muted small">
+          OS の音声入力と同じ処理(ノイズ抑制・自動音量調整・マイクが複数あるノート PC では声の方向を狙って拾う処理など)をかけて録音します。
+          かかる処理はマイクと OS によって変わり、録音中の画面に表示します。音が不自然に聞こえるときは OFF にして比べてください。
+        </p>
+        <label className="check">
           <input type="checkbox" checked={settings.sounds_enabled} onChange={(e) => update({ sounds_enabled: e.target.checked })} />
           開始・終了の効果音を鳴らす
         </label>
@@ -339,15 +418,14 @@ export function Settings(props: { settings: SettingsT; onSaved: (s: SettingsT) =
             {backend && (backend.gpu_backends.length > 0 ? `(このビルド: ${backend.gpu_backends.join(" / ")})` : "(このビルドは CPU のみ)")}
           </span>
         </label>
-        <label className="field">
-          <span>単語登録(1 行に 1 語。固有名詞などを認識しやすくします)</span>
-          <textarea
-            rows={4}
-            value={vocabulary}
-            onChange={(e) => setVocabulary(e.target.value)}
-            onBlur={() => vocabulary !== settings.vocabulary && update({ vocabulary })}
-          />
-        </label>
+        {backend && backend.gpu_backends.length > 0 && (
+          <p className="muted small">
+            {backend.gpu_backends.includes("Vulkan") && backend.gpu_devices.length === 0
+              ? "GPU が見つからないため CPU で文字起こしします。"
+              : "ノート PC の内蔵 GPU などでは CPU のほうが速いことがあります。遅いと感じたら OFF にして比べてください。"}
+          </p>
+        )}
+        <VocabularyEditor vocabulary={settings.vocabulary} update={update} />
       </section>
 
       <section>
@@ -359,7 +437,8 @@ export function Settings(props: { settings: SettingsT; onSaved: (s: SettingsT) =
         <section>
           <h2>実行環境</h2>
           <p className="muted small">
-            whisper.cpp {backend.whisper_version}
+            simplewhisper {backend.app_version}
+            {backend.build_id && ` (${backend.build_id})`} ・ whisper.cpp {backend.whisper_version}
             {backend.gpu_devices.length > 0 && ` ・ GPU: ${backend.gpu_devices.join(", ")}`}
           </p>
           <details>

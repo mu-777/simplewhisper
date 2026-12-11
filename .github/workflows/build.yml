@@ -1,0 +1,249 @@
+name: build
+
+# simplewhisper の確認とビルド。
+#   - pull_request: lint・型チェック・テスト(check)は PR の作成・push のたびに回す。配布物のビルド
+#     (build)は PR にラベルを付けたときだけ走り、Artifacts に置く(Release は作らない)。
+#     ラベル `build` は win と mac-arm64、ラベル `build-cuda` はそれに win-cuda を足す(CUDA は 1 時間
+#     前後かかるので、要るときだけ)。作り直すにはラベルを外して付け直す
+#   - workflow_dispatch: 同じく Artifacts のみ(人が Actions タブから実行する)。入力 `cuda` で win-cuda を足す
+#   - リリース(下の workflow_call)は常に全種類
+#   - workflow_call: release.yml から呼ばれるリリースの経路。release_tag の GitHub Release を作る。
+#     GITHUB_TOKEN が作ったタグは push イベントを起こさないので、タグ起動ではなくここから直接呼ぶ
+#
+# ビルドの種類(GPU の対応はビルド時の Cargo feature で決まる。docs/decisions/20261210-tech-stack.md):
+#   win(Vulkan 版。CPU も入っていて設定で切り替える。Windows の標準の配布物)、
+#   win-cuda(NVIDIA 向けの追加の版。CUDA Toolkit 13 が要る)、mac-arm64(dmg。Metal は常に有効)
+#
+# ラベルで起動する理由(逆戻りガード):
+#   - ビルドは時間がかかる(win 約 20 分、CUDA は PR で 1 時間前後、リリースで 2 時間以上)。push の
+#     たびに全種類を作ると、runner が埋まって check や次のビルドが待たされる(リポジトリは public なので
+#     Actions の時間そのものは無料)
+#   - Artifacts は 7 日で消している
+#   - エージェントのトークンでは workflow_dispatch を叩けない環境がある(クラウドセッション)ので、
+#     「PR にラベルを付ければバイナリが付く」形にしてある(手順は .claude/skills/pr-build/SKILL.md)
+
+on:
+  pull_request:
+    branches:
+      - main
+    types: [opened, synchronize, reopened, labeled]
+  workflow_dispatch:
+    inputs:
+      cuda:
+        description: "CUDA 版(win-cuda)もビルドする(1 時間前後かかる)"
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      release_tag:
+        description: "この名前のタグを checkout してビルドし、GitHub Release を作る"
+        type: string
+        required: true
+
+# PR に続けて push したとき、古い run は打ち切って最新だけ残す。ラベルで起動したビルドが
+# 後の push の check で打ち切られないよう、ラベルの run は別の組にする。`build` と `build-cuda` を
+# 続けて付けると前の run は打ち切られる(`build-cuda` が全部を作るので困らない)。
+concurrency:
+  group: build-${{ github.event.pull_request.number || github.ref }}-${{ github.event.action == 'labeled' && 'labeled' || 'push' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # lint・型チェック・Rust のテスト。Actions 時間の安い Linux で回す(Linux は配布対象ではないが、
+  # Rust のコードは共通なのでテストはここで足りる)。
+  check:
+    # ラベルの run では `build` / `build-cuda` のときだけ(ほかのラベルで回し直さない)
+    if: >-
+      github.event.action != 'labeled' ||
+      github.event.label.name == 'build' || github.event.label.name == 'build-cuda'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.release_tag || github.event.pull_request.head.sha || github.ref }}
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
+            libxdo-dev libssl-dev libasound2-dev cmake clang libclang-dev
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: Rust checks
+        working-directory: src-tauri
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+
+  # ビルドする種類を決める。win-cuda はリリース・手動実行の `cuda`・ラベル `build-cuda` のときだけ。
+  # include だけの matrix には exclude が効かない(評価エラーで build ジョブごと消える)ので、ここで
+  # 一覧を組み立てて build に渡す
+  plan:
+    # リリース(workflow_call)・手動実行・ラベル `build` / `build-cuda` を付けたときだけ。
+    # PR の作成・push では走らない
+    if: >-
+      inputs.release_tag != '' ||
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.action == 'labeled' &&
+        (github.event.label.name == 'build' || github.event.label.name == 'build-cuda'))
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - id: plan
+        env:
+          CUDA: ${{ inputs.release_tag != '' || inputs.cuda == true || github.event.label.name == 'build-cuda' }}
+        # win-cuda の os: windows-latest の Visual Studio 2026(MSVC 19.52)では CUDA 13.3 の nvcc
+        # (cudafe++)が異常終了する。CUDA が新しい MSVC に対応するまで VS 2022 の runner でビルドする
+        run: |
+          jq -cnr --argjson cuda "$CUDA" '
+            [ {variant: "win", os: "windows-latest", features: "vulkan", bundles: "nsis"},
+              (if $cuda then {variant: "win-cuda", os: "windows-2022", features: "cuda", bundles: "nsis"} else empty end),
+              {variant: "mac-arm64", os: "macos-latest", features: "", bundles: "dmg"} ]
+            | "matrix=" + ({include: .} | tojson)' >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ${{ matrix.os }}
+    env:
+      # whisper-rs-sys は CMAKE_* の環境変数を whisper.cpp の CMake にそのまま渡す。CUDA の対象 GPU 世代:
+      #   - リリース: Turing / Ampere / Ada / Hopper(75;86;89;90)。全世代で約 2 時間 20 分かかる
+      #   - PR(ラベル `build`)・手動実行: 動作確認に使う RTX 3050 Laptop(8.6)だけにして時間を抑える。
+      #     確認用の GPU が変わったらここを直す(nvidia-smi --query-gpu=name,compute_cap --format=csv)
+      CMAKE_CUDA_ARCHITECTURES: ${{ inputs.release_tag != '' && '75;86;89;90' || '86' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # PR では既定でマージコミットが checkout される。レビュー用のバイナリは「このブランチの HEAD を
+          # ビルドしたもの」であってほしいので head SHA を明示する。release.yml から呼ばれたときは
+          # 作ったばかりのタグ(inputs.release_tag)を最優先する
+          ref: ${{ inputs.release_tag || github.event.pull_request.head.sha || github.ref }}
+
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: ${{ matrix.variant }}
+
+      # bindgen が libclang を使う。windows-latest には LLVM が入っている
+      - name: Point bindgen at LLVM (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: echo "LIBCLANG_PATH=C:\\Program Files\\LLVM\\bin" >> "$GITHUB_ENV"
+
+      - name: Install Vulkan SDK
+        if: matrix.features == 'vulkan'
+        uses: jakoch/install-vulkan-sdk-action@v1
+        with:
+          install_runtime: false
+          cache: true
+
+      # Windows は CMake のジェネレーターを Ninja にし、target を短いパスに置く(docs/decisions/20261210-release-flow.md):
+      #   - Vulkan: シェーダー生成ツールを入れ子の CMake で作り、パス長の上限(260 / オブジェクト 250 文字)を
+      #     超える。Visual Studio ジェネレーターでは入れ子の MSBuild も壊れる
+      #   - CUDA: Visual Studio ジェネレーターは CUDA の VS 統合(BuildCustomizations)に頼るが、runner の
+      #     Visual Studio が CUDA より新しいと統合が入らず落ちる(VS 2026 + CUDA 12.9 で発生)
+      - name: Use Ninja and a short target dir (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          VS=$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath)
+          cygpath -w "$VS/Common7/IDE/CommonExtensions/Microsoft/CMake/Ninja" >> "$GITHUB_PATH"
+          echo "CMAKE_GENERATOR=Ninja" >> "$GITHUB_ENV"
+          echo "CARGO_TARGET_DIR=C:/t" >> "$GITHUB_ENV"
+
+      - name: Install CUDA Toolkit
+        if: matrix.features == 'cuda'
+        uses: Jimver/cuda-toolkit@v0.2.36
+        with:
+          # CUDA 13 から nvcc の部品の分け方が変わり、network の sub-packages の名前が定まらないので、
+          # 全部入りの local で入れる
+          cuda: "13.3.1"
+          method: local
+          log-file-suffix: ${{ matrix.variant }}.txt
+
+      - run: pnpm install --frozen-lockfile
+
+      # どのコミット(リリースならタグ)のビルドかを、アプリの設定画面の「実行環境」に出す
+      - name: Build
+        shell: bash
+        env:
+          SIMPLEWHISPER_BUILD: ${{ inputs.release_tag || format('{0}-{1}', matrix.variant, github.event.pull_request.head.sha || github.sha) }}
+        run: |
+          FEATURES=()
+          if [ -n "${{ matrix.features }}" ]; then FEATURES=(--features "${{ matrix.features }}"); fi
+          pnpm tauri build --bundles ${{ matrix.bundles }} "${FEATURES[@]}"
+
+      # 成果物の名前に種類を入れる(Windows の標準版と CUDA 版の取り違えを防ぐ)
+      - name: Collect artifacts
+        shell: bash
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          BUNDLE="${CARGO_TARGET_DIR:-src-tauri/target}/release/bundle"
+          mkdir -p dist
+          case "${{ matrix.bundles }}" in
+            nsis) cp "$BUNDLE"/nsis/*-setup.exe "dist/simplewhisper-${VERSION}-${{ matrix.variant }}-setup.exe" ;;
+            dmg)  cp "$BUNDLE"/dmg/*.dmg "dist/simplewhisper-${VERSION}-${{ matrix.variant }}.dmg" ;;
+          esac
+          ls -la dist
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: simplewhisper-${{ matrix.variant }}
+          if-no-files-found: error
+          retention-days: 7
+          path: dist/*
+
+  # リリースの経路だけ。確認とビルドが全部通ったら Release を作る。書き込み権限はこのジョブだけに付ける
+  publish:
+    needs: [check, build]
+    if: inputs.release_tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.release_tag }}
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: simplewhisper-*
+          merge-multiple: true
+          path: dist
+      # 本文は CHANGELOG.md のその版の節(release.yml で中身があることを確認済み)
+      - name: Extract release notes
+        env:
+          TAG: ${{ inputs.release_tag }}
+        run: node scripts/changelog.mjs extract "${TAG#v}" > RELEASE_NOTES.md
+      - uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ inputs.release_tag }}
+          body_path: RELEASE_NOTES.md
+          fail_on_unmatched_files: true
+          files: dist/*

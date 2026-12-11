@@ -4,6 +4,7 @@
 //! to plain text, so speaker diarization can be added later as a [`Diarizer`] pass.
 
 pub mod whisper;
+pub mod worker;
 
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -29,8 +30,19 @@ pub struct Transcript {
 }
 
 impl Transcript {
-    pub fn text(&self) -> String {
-        join_segments(self.segments.iter().map(|s| s.text.as_str()))
+    /// Plain text of the transcript. With `newlines`, each segment goes on its own line.
+    /// Keep in step with `transcriptText` in src/api.ts, which rebuilds it when the user toggles.
+    pub fn text(&self, newlines: bool) -> String {
+        let parts = self.segments.iter().map(|s| s.text.as_str());
+        if newlines {
+            parts
+                .map(str::trim)
+                .filter(|p| !p.is_empty())
+                .collect::<Vec<_>>()
+                .join("\n")
+        } else {
+            join_segments(parts)
+        }
     }
 }
 
@@ -112,6 +124,22 @@ mod tests {
     #[test]
     fn skips_empty_segments() {
         assert_eq!(join_segments(["", " a ", "  "]), "a");
+    }
+
+    #[test]
+    fn text_puts_each_segment_on_its_own_line() {
+        let seg = |text: &str| Segment {
+            start_ms: 0,
+            end_ms: 0,
+            text: text.into(),
+            speaker: None,
+        };
+        let t = Transcript {
+            segments: vec![seg(" 今日は"), seg("  "), seg(" いい天気です。")],
+            language: None,
+        };
+        assert_eq!(t.text(false), "今日はいい天気です。");
+        assert_eq!(t.text(true), "今日は\nいい天気です。");
     }
 
     #[test]

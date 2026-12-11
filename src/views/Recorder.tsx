@@ -8,6 +8,7 @@ import {
   type LevelEvent,
   type LiveEvent,
   type ModelStatus,
+  processingLabel,
   type Settings,
   type Status,
 } from "../api";
@@ -36,21 +37,28 @@ function RecordingView(props: { status: Extract<Status, { state: "recording" }>;
   }, []);
 
   const silentSecs = (level?.silent_ms ?? 0) / 1000;
-  const warnSilent = silentSecs >= settings.silence_warning_secs;
+  const warnSilent = !status.paused && silentSecs >= settings.silence_warning_secs;
 
   return (
     <div className="recording">
       <div className="rec-header">
-        <span className="rec-dot" aria-hidden />
+        <span className={status.paused ? "rec-dot paused" : "rec-dot"} aria-hidden />
         <span className="rec-time">{formatDuration(level?.elapsed_ms ?? 0)}</span>
         <span className="rec-device" title={status.device_name}>
           🎤 {status.device_name}
         </span>
       </div>
+      {processingLabel(status.processing) && <p className="rec-processing">{processingLabel(status.processing)}</p>}
+      {status.processing.note && <div className="banner banner-warn">{status.processing.note}</div>}
 
       <Waveform values={wave} thresholdDb={settings.silence_threshold_db} />
-      <LevelMeter rmsDb={level?.rms_db ?? -100} peakDb={level?.peak_db ?? -100} thresholdDb={settings.silence_threshold_db} />
+      <LevelMeter
+        rmsDb={status.paused ? -100 : (level?.rms_db ?? -100)}
+        peakDb={status.paused ? -100 : (level?.peak_db ?? -100)}
+        thresholdDb={settings.silence_threshold_db}
+      />
 
+      {status.paused && <div className="banner">一時停止中です。再開するまで音声は録音されません。</div>}
       {level?.device_error && <div className="banner banner-error">マイクのエラー: {level.device_error}</div>}
       {level?.no_data && (
         <div className="banner banner-error">
@@ -83,6 +91,9 @@ function RecordingView(props: { status: Extract<Status, { state: "recording" }>;
       <div className="row center">
         <button type="button" className="primary stop" onClick={() => api.stopRecording()}>
           停止して文字起こし
+        </button>
+        <button type="button" onClick={() => api.pauseRecording(!status.paused)}>
+          {status.paused ? "再開" : "一時停止"}
         </button>
         <button type="button" onClick={() => api.cancelRecording()}>
           取り消し(Esc)
@@ -125,8 +136,14 @@ function IdleView(props: { settings: Settings; models: ModelStatus[]; onOpenSett
   );
 }
 
-export function Recorder(props: { status: Status; settings: Settings; onOpenSettings: () => void; onOpenHistory: (id: string) => void }) {
-  const { status, settings, onOpenSettings, onOpenHistory } = props;
+export function Recorder(props: {
+  status: Status;
+  settings: Settings;
+  onSegmentNewlinesChange: (on: boolean) => void;
+  onOpenSettings: () => void;
+  onOpenHistory: (id: string) => void;
+}) {
+  const { status, settings, onSegmentNewlinesChange, onOpenSettings, onOpenHistory } = props;
   const [models, setModels] = useState<ModelStatus[]>([]);
 
   // Refresh model availability whenever we come back to idle.
@@ -156,7 +173,7 @@ export function Recorder(props: { status: Status; settings: Settings; onOpenSett
     case "done":
       return (
         <div>
-          <ResultPanel entry={status.entry} />
+          <ResultPanel entry={status.entry} segmentNewlines={settings.segment_newlines} onSegmentNewlinesChange={onSegmentNewlinesChange} />
           <div className="row center">
             <button type="button" onClick={() => api.startRecording()}>
               新しく録音

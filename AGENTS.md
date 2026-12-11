@@ -18,7 +18,7 @@
 ## 完了の定義(ユーザーに返す前に必ず通す)
 
 ```bash
-pnpm typecheck && pnpm lint
+pnpm check      # 型チェック・lint・CHANGELOG スクリプトのテスト
 cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 ```
 
@@ -28,15 +28,29 @@ cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings &
 cd src-tauri && cargo test --test e2e_transcribe -- --ignored --nocapture
 ```
 
+GPU の資源の扱い(`transcribe/worker.rs`、モデルの読み込み・解放)を触ったら、Vulkan 版で `gpu_footprint` も通す(アプリ本体が GPU のメモリを持たないことを確かめる。Ninja の手順は README):
+
+```bash
+cd src-tauri && cargo test --features vulkan --test gpu_footprint -- --ignored --nocapture --test-threads=1
+```
+
+録音(`src-tauri/src/audio/capture.rs`、`voice_*.rs`)を触ったら、開発機の実マイクで 2 秒録るテストも通す(音質の良し悪しは人が判断する):
+
+```bash
+cd src-tauri && cargo test --test capture_mic -- --ignored --nocapture --test-threads=1
+```
+
 ## 完了報告
 
 大きめの変更(新機能、体験の流れや見た目が変わるもの、ユーザーが詳細を把握していない変更)の完了報告では、最後に「ユーザーに確認してほしいこと」を簡潔に付ける。各項目に、何を見るかと、確認のしかた(コマンド、画面での操作)を書く。自分で確認済みのこと(型チェック、テストなど)は分けて書き、ユーザーには人の判断が要るところだけを頼む。軽微な変更や、ユーザーが具体的に指示した変更には付けない。
 
+画面(`src/` の表示)が変わったら、大小にかかわらず `pnpm screenshot` でスクショを撮り、変わった画面をユーザーに見せる(SendUserFile で送るか、`.screenshots/` のパスを示す)。自分でも画像を開いて崩れがないか確かめてから見せる。新しい画面や状態を足したら、[scripts/screenshot.mjs](scripts/screenshot.mjs) の scenarios にも足す。トレイメニューなど OS が描く部分は撮れないので、「実機確認待ち」に回す。
+
 ## 自動確認できないこと(触ったら「実機確認待ち」として報告する)
 
-- 実マイクでの録音、入力レベルのメーター・波形・無音警告の見え方、音声の再生
+- 実マイクでの録音の聞こえ方(OS の音声処理の効き)、入力レベルのメーター・波形・無音警告の見え方、音声の再生
 - グローバルホットキー、トレイ常駐、録音中の窓の表示、効果音
-- CUDA での推論(開発機に NVIDIA GPU がない)。Vulkan は開発機の Intel GPU で確認する
+- CUDA での推論(開発機に NVIDIA GPU がない)。ビルドが通るかは CI で確かめる(`/pr-build`)。Vulkan は開発機の Intel GPU で確認する
 - macOS 全般(Metal、マイク権限のダイアログ、署名・公証)。実機がないので、確認は他の人に頼む
 
 ## ドキュメントの役割分担(コード変更と同じ作業内で更新する)
@@ -75,10 +89,14 @@ grep -rn "<キーワード>" docs/decisions/   # 不採用案は本文にしか�
 ## 地雷リスト(触る前に知るべきこと)
 
 <!-- 「知らずに触ると事故る」事実を 1 行ずつ。参照頻度の高い決定記録はここからリンクする -->
+- Whisper はワーカープロセス(`--transcribe-worker`。[worker.rs](src-tauri/src/transcribe/worker.rs))で動かす。アプリ本体で `WhisperEngine` や `whisper::backend_info` を呼ばない。一度でも GPU を初期化すると、アプリを終了するまで GPU のメモリが残る([決定記録](docs/decisions/20261211-gpu-release.md))
+- マイクは既定で OS の音声処理を通して録る(Windows は WASAPI の Speech カテゴリ、macOS は voice processing)。cpal で直接録る経路は OFF のときと失敗したときの受け皿。cpal だけに戻すとビームフォーミングと自動ゲインが消える([決定記録](docs/decisions/20261211-voice-processing.md))
 - 録音を自動で止めない。無音検出は警告とライブの区切りにだけ使う([決定記録](docs/decisions/20261210-recording-policy.md))
 - 録れていることの表示(マイク名・入力レベル・波形・無音警告)は、ライブ文字起こしの ON/OFF で分岐させない。ライブ OFF でも必ず動かす
 - 認識結果はテキストだけにせず、区間(開始・終了・テキスト・話者=空欄可)のリストで持つ。話者分離を後から足すため
 - GPU 別・OS 別のコード(CUDA / Vulkan / Metal、`cfg(target_os)`)を触ったら、ほかの構成でもビルドが通るか確認する。開発機で動かせない構成は「実機確認待ち」として報告する
+- Windows の Vulkan 版は `CMAKE_GENERATOR=Ninja` + 短い target ディレクトリでないとビルドできない(パス長・入れ子の MSBuild。[決定記録](docs/decisions/20261210-release-flow.md)、手順は README)
+- `tauri.conf.json` の macOS の `minimumSystemVersion` を 10.15 未満にしない。Tauri の既定(10.13)だと whisper.cpp の `std::filesystem` がコンパイルできない
 - Windows のビルドには libclang が必須。whisper-rs-sys 同梱のバインディングは Linux の型サイズで生成されていて、`WHISPER_DONT_GENERATE_BINDINGS` を使うと Windows ではコンパイルエラーになる
 - whisper-rs 0.16 の `set_abort_callback_safe` には、クロージャを `Box<dyn FnMut() -> bool>` に入れて渡す。素のクロージャを渡すと不正なメモリを読み、文字起こしがランダムに失敗する(`whisper_full` が -6 を返す)。理由は [whisper.rs](src-tauri/src/transcribe/whisper.rs) のコメント
 - 無音の録音は文字起こしにかけない。Whisper は無音から定型文(「ご視聴ありがとうございました」など)を作り出すため。判定は `session.rs` の `MIN_VOICED_MS`

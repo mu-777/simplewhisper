@@ -13,7 +13,7 @@ use crate::history::HistoryEntry;
 use crate::models::{self, ModelStatus};
 use crate::session::{self, AppState, Status};
 use crate::settings::Settings;
-use crate::transcribe::whisper::{self, BackendInfo};
+use crate::transcribe::whisper::BackendInfo;
 
 type CmdResult<T> = Result<T, String>;
 
@@ -65,6 +65,11 @@ pub fn start_recording(app: AppHandle) {
 #[tauri::command]
 pub fn stop_recording(app: AppHandle) {
     session::stop(&app);
+}
+
+#[tauri::command]
+pub fn pause_recording(app: AppHandle, paused: bool) {
+    session::set_paused(&app, paused);
 }
 
 #[tauri::command]
@@ -148,14 +153,15 @@ pub fn cancel_download(state: State<'_, AppState>, id: String) {
 
 #[tauri::command]
 pub fn delete_model(state: State<'_, AppState>, id: String) -> CmdResult<()> {
-    // Drop loaded models so the file is not in use.
-    state.engine.retain(&[]);
     models::delete(&state.models_dir, &id).map_err(anyhow_err)
 }
 
+/// Runs a worker process (a second or so), so it is async: a sync command would block the UI.
 #[tauri::command]
-pub fn backend_info() -> BackendInfo {
-    whisper::backend_info()
+pub async fn backend_info(app: AppHandle) -> CmdResult<BackendInfo> {
+    tauri::async_runtime::spawn_blocking(move || session::backend_info(&app))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

@@ -21,6 +21,9 @@ pub struct Settings {
     pub record_mode: RecordMode,
     /// cpal device id (`DeviceId` Display form). `None` = system default input.
     pub input_device: Option<String>,
+    /// Record through the OS speech pipeline (beamforming, noise suppression, AGC) where the
+    /// platform has one. See src/audio/capture.rs.
+    pub voice_processing: bool,
     /// Whisper language code ("ja", "en", ...) or "auto".
     pub language: String,
     /// Model id from the model catalog used for the final transcription.
@@ -35,6 +38,8 @@ pub struct Settings {
     pub sounds_enabled: bool,
     /// Copy the final text to the clipboard as soon as transcription finishes.
     pub auto_copy: bool,
+    /// Put each transcript segment on its own line instead of joining them into one paragraph.
+    pub segment_newlines: bool,
     /// Warn after this many seconds without voice while recording.
     pub silence_warning_secs: f32,
     /// Level (dBFS) below which input counts as silence.
@@ -47,6 +52,7 @@ impl Default for Settings {
             hotkey: "CommandOrControl+Shift+Space".into(),
             record_mode: RecordMode::Toggle,
             input_device: None,
+            voice_processing: true,
             language: "ja".into(),
             model: "small".into(),
             use_gpu: true,
@@ -55,6 +61,7 @@ impl Default for Settings {
             vocabulary: String::new(),
             sounds_enabled: true,
             auto_copy: true,
+            segment_newlines: false,
             silence_warning_secs: 3.0,
             silence_threshold_db: -50.0,
         }

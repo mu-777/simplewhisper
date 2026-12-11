@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, anyhow};
 use serde::{Deserialize, Serialize};
 
+use crate::audio::capture::Processing;
 use crate::transcribe::Transcript;
 
 pub const AUDIO_FILE: &str = "audio.wav";
@@ -18,6 +19,9 @@ pub struct HistoryEntry {
     pub created_at: String,
     pub duration_ms: u64,
     pub device_name: String,
+    /// How the OS processed the recording (empty for entries recorded before this was kept).
+    #[serde(default)]
+    pub audio_processing: Processing,
     /// Model id used for `transcript` (empty when not transcribed).
     pub model: String,
     pub transcript: Transcript,
@@ -125,6 +129,7 @@ mod tests {
             created_at: "2026-12-10T10:00:00+09:00".into(),
             duration_ms: 1000,
             device_name: "mic".into(),
+            audio_processing: Default::default(),
             model: "small".into(),
             transcript: Transcript {
                 segments: vec![Segment {
