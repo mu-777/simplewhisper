@@ -4,6 +4,7 @@
 //! to plain text, so speaker diarization can be added later as a [`Diarizer`] pass.
 
 pub mod whisper;
+pub mod worker;
 
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;

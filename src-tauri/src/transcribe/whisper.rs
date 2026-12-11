@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Once};
 
 use anyhow::{Context, Result, anyhow};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
 
 use super::{Segment, TranscribeOptions, Transcriber, Transcript};
@@ -65,6 +65,12 @@ impl WhisperEngine {
             .lock()
             .unwrap()
             .retain(|k, _| keep.iter().any(|(p, g)| k.path == *p && k.use_gpu == *g));
+    }
+
+    /// Drops every cached model, giving its (GPU) memory back. A transcription still running
+    /// keeps its own reference until it ends.
+    pub fn release_all(&self) {
+        self.contexts.lock().unwrap().clear();
     }
 
     pub fn bind(&self, model_path: PathBuf, use_gpu: bool) -> BoundWhisper<'_> {
@@ -162,7 +168,7 @@ pub fn gpu_compiled() -> bool {
     ))
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BackendInfo {
     /// GPU backends compiled into this build ("CUDA", "Vulkan", "Metal").
     pub gpu_backends: Vec<String>,
@@ -177,7 +183,8 @@ pub struct BackendInfo {
     pub system_info: String,
 }
 
-pub fn backend_info(app_version: &str) -> BackendInfo {
+/// GPU backends compiled into this build. Does not touch the GPU.
+pub fn compiled_gpu_backends() -> Vec<String> {
     let mut gpu_backends = Vec::new();
     if cfg!(feature = "cuda") {
         gpu_backends.push("CUDA".to_string());
@@ -188,6 +195,13 @@ pub fn backend_info(app_version: &str) -> BackendInfo {
     if cfg!(target_os = "macos") {
         gpu_backends.push("Metal".to_string());
     }
+    gpu_backends
+}
+
+/// Full backend information. Initializes the GPU backend (lists devices), so the app calls it
+/// only in a worker process ([`super::worker::backend_info`]).
+pub fn backend_info(app_version: &str) -> BackendInfo {
+    let gpu_backends = compiled_gpu_backends();
     #[cfg(feature = "vulkan")]
     let gpu_devices = whisper_rs::vulkan::list_devices()
         .into_iter()

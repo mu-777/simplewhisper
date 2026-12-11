@@ -28,6 +28,12 @@ cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings &
 cd src-tauri && cargo test --test e2e_transcribe -- --ignored --nocapture
 ```
 
+GPU の資源の扱い(`transcribe/worker.rs`、モデルの読み込み・解放)を触ったら、Vulkan 版で `gpu_footprint` も通す(アプリ本体が GPU のメモリを持たないことを確かめる。Ninja の手順は README):
+
+```bash
+cd src-tauri && cargo test --features vulkan --test gpu_footprint -- --ignored --nocapture --test-threads=1
+```
+
 録音(`src-tauri/src/audio/capture.rs`、`voice_*.rs`)を触ったら、開発機の実マイクで 2 秒録るテストも通す(音質の良し悪しは人が判断する):
 
 ```bash
@@ -83,6 +89,7 @@ grep -rn "<キーワード>" docs/decisions/   # 不採用案は本文にしか�
 ## 地雷リスト(触る前に知るべきこと)
 
 <!-- 「知らずに触ると事故る」事実を 1 行ずつ。参照頻度の高い決定記録はここからリンクする -->
+- Whisper はワーカープロセス(`--transcribe-worker`。[worker.rs](src-tauri/src/transcribe/worker.rs))で動かす。アプリ本体で `WhisperEngine` や `whisper::backend_info` を呼ばない。一度でも GPU を初期化すると、アプリを終了するまで GPU のメモリが残る([決定記録](docs/decisions/20261211-gpu-release.md))
 - マイクは既定で OS の音声処理を通して録る(Windows は WASAPI の Speech カテゴリ、macOS は voice processing)。cpal で直接録る経路は OFF のときと失敗したときの受け皿。cpal だけに戻すとビームフォーミングと自動ゲインが消える([決定記録](docs/decisions/20261211-voice-processing.md))
 - 録音を自動で止めない。無音検出は警告とライブの区切りにだけ使う([決定記録](docs/decisions/20261210-recording-policy.md))
 - 録れていることの表示(マイク名・入力レベル・波形・無音警告)は、ライブ文字起こしの ON/OFF で分岐させない。ライブ OFF でも必ず動かす

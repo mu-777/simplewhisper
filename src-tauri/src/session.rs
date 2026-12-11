@@ -20,7 +20,8 @@ use crate::audio::{levels, resample};
 use crate::history::{History, HistoryEntry};
 use crate::models;
 use crate::settings::Settings;
-use crate::transcribe::whisper::WhisperEngine;
+use crate::transcribe::whisper::{self, BackendInfo};
+use crate::transcribe::worker::{self, WorkerTranscriber};
 use crate::transcribe::{self, TranscribeOptions, Transcriber};
 
 pub const EVENT_STATUS: &str = "status";
@@ -114,7 +115,10 @@ pub struct AppState {
     pub config_dir: PathBuf,
     pub models_dir: PathBuf,
     pub history: History,
-    pub engine: Arc<WhisperEngine>,
+    /// This executable, started with `--transcribe-worker` to run Whisper (transcribe/worker.rs).
+    pub worker_exe: PathBuf,
+    /// Backend information, gathered once (it needs a worker process).
+    backend: Mutex<Option<BackendInfo>>,
     phase: Mutex<Phase>,
     last_status: Mutex<Status>,
     /// Cancel flags of running model downloads, by model id.
@@ -128,7 +132,8 @@ impl AppState {
             config_dir,
             models_dir: data_dir.join("models"),
             history: History::new(data_dir.join("history")),
-            engine: Arc::new(WhisperEngine::new()),
+            worker_exe: std::env::current_exe().unwrap_or_default(),
+            backend: Mutex::new(None),
             phase: Mutex::new(Phase::Idle),
             last_status: Mutex::new(Status::Idle),
             downloads: Mutex::new(Default::default()),
@@ -199,7 +204,6 @@ pub fn start(app: &AppHandle) {
                     return;
                 }
             };
-        preload_model(&app, &settings);
 
         let stop_flag = Arc::new(AtomicBool::new(false));
         let mut workers = vec![spawn_meter(
@@ -276,33 +280,6 @@ pub fn toggle_pause(app: &AppHandle) {
     set_paused(app, !paused);
 }
 
-/// Loads the models this recording will need in the background, so stop → text is quick.
-fn preload_model(app: &AppHandle, settings: &Settings) {
-    let st = state(app);
-    let engine = st.engine.clone();
-    let use_gpu = settings.use_gpu;
-    let mut paths = vec![];
-    if let Ok(p) = models::path_for_id(&st.models_dir, &settings.model) {
-        paths.push(p);
-    }
-    if settings.live_enabled
-        && let Ok(p) = models::path_for_id(&st.models_dir, &settings.live_model)
-    {
-        paths.push(p);
-    }
-    std::thread::spawn(move || {
-        let keep: Vec<_> = paths.iter().map(|p| (p.as_path(), use_gpu)).collect();
-        engine.retain(&keep);
-        for p in &paths {
-            if p.exists()
-                && let Err(e) = engine.load(p, use_gpu)
-            {
-                log::warn!("preload failed: {e:#}");
-            }
-        }
-    });
-}
-
 fn spawn_meter(
     app: &AppHandle,
     shared: Arc<CaptureShared>,
@@ -370,8 +347,9 @@ fn spawn_live(
         let Ok(model_path) = models::path_for_id(&st.models_dir, &settings.live_model) else {
             return;
         };
-        let engine = st.engine.clone();
-        let transcriber = engine.bind(model_path, settings.use_gpu);
+        // One worker for the whole recording; it ends with this thread.
+        let transcriber =
+            WorkerTranscriber::new(st.worker_exe.clone(), model_path, settings.use_gpu);
         let options = TranscribeOptions {
             language: language_option(&settings.language),
             initial_prompt: settings.initial_prompt(),
@@ -436,6 +414,30 @@ fn spawn_live(
             next = Instant::now() + LIVE_INTERVAL;
         }
     })
+}
+
+/// Backend and GPU information for the settings screen, gathered once in a worker process.
+pub fn backend_info(app: &AppHandle) -> BackendInfo {
+    let st = state(app);
+    if let Some(info) = st.backend.lock().unwrap().clone() {
+        return info;
+    }
+    let version = app.package_info().version.to_string();
+    match worker::backend_info(&st.worker_exe) {
+        Ok(mut info) => {
+            info.app_version = version;
+            *st.backend.lock().unwrap() = Some(info.clone());
+            info
+        }
+        Err(e) => BackendInfo {
+            gpu_backends: whisper::compiled_gpu_backends(),
+            gpu_devices: Vec::new(),
+            whisper_version: String::new(),
+            app_version: version,
+            build_id: option_env!("SIMPLEWHISPER_BUILD").map(str::to_string),
+            system_info: format!("取得できませんでした: {e:#}"),
+        },
+    }
 }
 
 fn language_option(lang: &str) -> Option<String> {
@@ -639,7 +641,8 @@ fn run_transcription(
 ) -> Result<()> {
     let st = state(app);
     let model_path = models::path_for_id(&st.models_dir, model_id)?;
-    let transcriber = st.engine.bind(model_path, settings.use_gpu);
+    // A worker just for this transcription: it exits afterwards, giving back all GPU memory.
+    let transcriber = WorkerTranscriber::new(st.worker_exe.clone(), model_path, settings.use_gpu);
     let options = TranscribeOptions {
         language: language_option(&settings.language),
         initial_prompt: settings.initial_prompt(),

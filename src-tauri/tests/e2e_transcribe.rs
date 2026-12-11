@@ -13,6 +13,7 @@ use std::sync::atomic::AtomicBool;
 
 use simplewhisper_lib::audio::{levels, resample, wav};
 use simplewhisper_lib::transcribe::whisper::WhisperEngine;
+use simplewhisper_lib::transcribe::worker::WorkerTranscriber;
 use simplewhisper_lib::transcribe::{TranscribeOptions, Transcriber, default_threads};
 
 fn asset(name: &str) -> PathBuf {
@@ -118,4 +119,79 @@ fn japanese_on_gpu() {
         true,
     );
     assert!(text.contains("会議"), "{text}");
+}
+
+/// The app runs Whisper in a worker process (its own executable with `--transcribe-worker`).
+fn worker(model: &str, use_gpu: bool) -> WorkerTranscriber {
+    WorkerTranscriber::new(
+        PathBuf::from(env!("CARGO_BIN_EXE_simplewhisper")),
+        asset(model),
+        use_gpu,
+    )
+}
+
+#[test]
+#[ignore]
+fn worker_transcribes_and_is_reused() {
+    let (samples, rate) = wav::read_mono(&asset("jfk.wav")).unwrap();
+    let audio = resample::to_whisper_rate(&samples, rate).unwrap();
+    let options = TranscribeOptions {
+        language: Some("en".into()),
+        initial_prompt: None,
+        n_threads: default_threads(false),
+    };
+    let t = worker("ggml-tiny.bin", false);
+    for round in 1..=2 {
+        let started = std::time::Instant::now();
+        let transcript = t
+            .transcribe(&audio, &options, Arc::new(AtomicBool::new(false)))
+            .expect("transcribe in worker");
+        let text = transcript.text(false);
+        println!(
+            "[worker round {round}] {:.1}s: {text}",
+            started.elapsed().as_secs_f32()
+        );
+        assert!(text.contains("country"), "{text}");
+    }
+}
+
+#[test]
+#[ignore]
+fn worker_cancel_kills_it_and_next_call_works() {
+    let (samples, rate) = wav::read_mono(&asset("ja-48k-stereo.wav")).unwrap();
+    let audio = resample::to_whisper_rate(&samples, rate).unwrap();
+    let options = TranscribeOptions {
+        language: Some("ja".into()),
+        initial_prompt: None,
+        n_threads: default_threads(false),
+    };
+    let t = worker("ggml-base.bin", false);
+    let cancel = Arc::new(AtomicBool::new(false));
+    let flag = cancel.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        flag.store(true, std::sync::atomic::Ordering::Relaxed);
+    });
+    let started = std::time::Instant::now();
+    let result = t.transcribe(&audio, &options, cancel);
+    println!("cancelled after {:.1}s", started.elapsed().as_secs_f32());
+    assert_eq!(result.unwrap_err().to_string(), "cancelled");
+    assert!(started.elapsed().as_secs_f32() < 2.0);
+
+    let text = t
+        .transcribe(&audio, &options, Arc::new(AtomicBool::new(false)))
+        .expect("a new worker after cancel")
+        .text(false);
+    assert!(text.contains("会議"), "{text}");
+}
+
+#[test]
+#[ignore]
+fn worker_reports_backend_info() {
+    let info = simplewhisper_lib::transcribe::worker::backend_info(&PathBuf::from(env!(
+        "CARGO_BIN_EXE_simplewhisper"
+    )))
+    .expect("backend info from worker");
+    println!("{info:?}");
+    assert!(!info.whisper_version.is_empty());
 }
