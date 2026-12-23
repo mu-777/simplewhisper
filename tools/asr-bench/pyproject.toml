@@ -1,0 +1,26 @@
+[project]
+name = "asr-bench"
+version = "0.1.0"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    "fastapi>=0.168.3",
+    "huggingface-hub>=2.8.0",
+    "kaldi-native-fbank>=1.24.0",
+    "numpy>=2.4.6",
+    "onnx>=1.24.0",
+    "onnxruntime>=1.32.0",
+    "psutil>=7.2.2",
+    "python-multipart>=0.0.37",
+    "sherpa-onnx>=2.0.4",
+    "soundfile>=0.14.0",
+    "soxr>=1.2.0",
+    "uvicorn[standard]>=0.58.0",
+]
+
+[tool.ruff]
+line-length = 140
+
+[tool.ruff.lint]
+# BLE001: errors are caught on purpose to show them in the UI. B008: FastAPI's File()/Form() idiom.
+# RUF012: class-level tables of strategies (roles, params).
+ignore = ["BLE001", "B008", "RUF012"]

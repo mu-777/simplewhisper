@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ASR Bench — 文字起こしモデルの比較</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <h1>ASR Bench</h1>
+        <span class="sub">文字起こしモデルの比較(ローカル)</span>
+      </div>
+      <div id="system" class="system"></div>
+    </header>
+
+    <nav id="tabs">
+      <button data-tab="batch" class="active">バッチ比較</button>
+      <button data-tab="realtime">リアルタイム</button>
+      <button data-tab="clips">音声</button>
+      <button data-tab="models">モデル</button>
+      <button data-tab="history">結果の履歴</button>
+    </nav>
+
+    <main>
+      <!-- バッチ比較 -->
+      <section id="tab-batch" class="tab active">
+        <div class="layout">
+          <aside class="panel">
+            <h2>音声</h2>
+            <div class="picker-actions"><button class="link" data-check="batch-clips:all">すべて</button><button class="link" data-check="batch-clips:none">なし</button></div>
+            <div id="batch-clips" class="picker"></div>
+            <h2>モデル</h2>
+            <div class="picker-actions"><button class="link" data-check="batch-models:all">すべて</button><button class="link" data-check="batch-models:none">なし</button></div>
+            <div id="batch-models" class="picker"></div>
+            <h2>設定</h2>
+            <div id="batch-options" class="options"></div>
+            <div class="run">
+              <button id="batch-run" class="primary">比較する</button>
+              <button id="batch-cancel" class="hidden">中止</button>
+            </div>
+            <div id="batch-progress" class="progress hidden"><div class="bar"><div></div></div><div class="stage"></div></div>
+          </aside>
+          <div id="batch-result" class="result">
+            <div class="empty">左で音声とモデルを選んで「比較する」。モデルは 1 つずつ別のプロセスで読み込み、読み込み時間・処理時間・CPU 時間・メモリと、正解の文があれば文字誤り率(CER)を測る。</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- リアルタイム -->
+      <section id="tab-realtime" class="tab">
+        <div class="layout">
+          <aside class="panel">
+            <h2>入力</h2>
+            <label class="radio"><input type="radio" name="rt-source" value="clip" checked /> 音声を等速で流す</label>
+            <select id="rt-clip"></select>
+            <label class="radio"><input type="radio" name="rt-source" value="mic" /> マイク(ブラウザ)</label>
+            <div class="mic-opts">
+              <label class="check"><input type="checkbox" id="rt-mic-save" checked /> 録音を「音声」に保存する</label>
+              <label class="check"><input type="checkbox" id="rt-mic-processing" checked /> ブラウザの音声処理(ノイズ抑制・自動ゲイン)</label>
+            </div>
+            <h2>方式</h2>
+            <select id="rt-strategy"></select>
+            <p id="rt-strategy-desc" class="hint"></p>
+            <div id="rt-roles"></div>
+            <div id="rt-params" class="options"></div>
+            <h2>設定</h2>
+            <div id="rt-options" class="options"></div>
+            <div class="run">
+              <button id="rt-start" class="primary">開始</button>
+              <button id="rt-stop" class="hidden">停止</button>
+            </div>
+            <div id="rt-status" class="hint"></div>
+          </aside>
+          <div class="result">
+            <div class="rt-live">
+              <div class="rt-head">
+                <span id="rt-clock" class="clock">0.0 s</span>
+                <span id="rt-meters" class="meters"></span>
+              </div>
+              <div id="rt-text" class="live-text"><span class="committed"></span><span class="tentative"></span></div>
+              <div id="rt-roles-live" class="roles-live"></div>
+            </div>
+            <div id="rt-summary"></div>
+            <details id="rt-log-wrap" open>
+              <summary>認識の記録(新しい順)</summary>
+              <div id="rt-timeline"></div>
+              <table class="log"><thead><tr><th>役</th><th>音声の範囲</th><th>処理</th><th>表示の遅れ</th><th>テキスト</th></tr></thead><tbody id="rt-log"></tbody></table>
+            </details>
+          </div>
+        </div>
+      </section>
+
+      <!-- 音声 -->
+      <section id="tab-clips" class="tab">
+        <div class="toolbar">
+          <label class="button">ファイルを追加<input id="clip-file" type="file" accept="audio/*,video/*,.wav,.flac,.mp3,.ogg,.m4a" multiple hidden /></label>
+          <button id="clip-rec">マイクで録音</button>
+          <span id="clip-rec-state" class="hint"></span>
+          <button id="clip-app">アプリの履歴から取り込む</button>
+        </div>
+        <div id="app-history" class="hidden"></div>
+        <p class="hint">「正解の文」を入れると、その音声で CER(文字誤り率)を測れる。CER は空白・句読点・記号を除き、全角半角をそろえて比べる(「3 時」と「三時」の違いは誤りに数える)。</p>
+        <div id="clip-list"></div>
+      </section>
+
+      <!-- モデル -->
+      <section id="tab-models" class="tab">
+        <div class="card guide">
+          <b>選ぶときの見どころ</b>
+          <ul>
+            <li><b>軽さ</b> = 速さとメモリ。「速さ」は音声の長さに対して何倍速で処理できたか(大きいほど軽い。1 倍速を切るとリアルタイムに追いつかない)。「メモリ」はモデルを動かしたプロセスの最大使用量</li>
+            <li><b>精度</b> = CER(文字誤り率。小さいほど正確)。比べた音声で変わるので、同じ音声で並べたバッチ比較の結果で見る</li>
+            <li><b>言語・句読点</b>: 日本語専用のモデルは日本語に強いが英単語に弱いことがある。句読点なしのモデルは、結果が 1 続きの文字列になる</li>
+          </ul>
+          <div class="meta">速さ・メモリ・読み込み・CER は、この PC での直近のバッチ比較の値(まだ測っていないモデルは「—」)。Whisper 系は「GPU を使う」で測った値に GPU と付く</div>
+        </div>
+        <table class="models"><thead><tr><th>モデル</th><th>言語</th><th>句読点</th><th>速さ</th><th>メモリ</th><th>読み込み</th><th>CER</th><th>DL サイズ</th><th></th></tr></thead><tbody id="model-list"></tbody></table>
+        <p class="hint">Whisper 系はアプリと同じ whisper.cpp(アプリのワーカー)で動かす。アプリが落としたモデルはそのまま使う。ほかは ONNX Runtime(CPU)。保存先は tools/asr-bench/data/models。</p>
+      </section>
+
+      <!-- 結果の履歴 -->
+      <section id="tab-history" class="tab">
+        <div id="history-list"></div>
+      </section>
+    </main>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

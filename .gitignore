@@ -36,3 +36,9 @@ test/verify/
 
 # pstack の判断ログ(show-me-your-work)
 docs/audit/
+
+# tools/asr-bench の音声・モデル・結果(マイクの録音を含む)と Python の生成物
+tools/asr-bench/data/
+__pycache__/
+.venv/
+.ruff_cache/
