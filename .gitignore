@@ -29,5 +29,7 @@ test-assets/
 *.suo
 *.sw?
 
-# pnpm screenshot
-.screenshots/
+
+# 生成物: pnpm screenshot と実アプリの検証の証拠(scripts/verify-app.mjs)
+test/screenshots/
+test/verify/

@@ -40,11 +40,17 @@ cd src-tauri && cargo test --features vulkan --test gpu_footprint -- --ignored -
 cd src-tauri && cargo test --test capture_mic -- --ignored --nocapture --test-threads=1
 ```
 
+画面と Rust 側のつながり(`src/api.ts`、`commands.rs`、`session.rs`、`history.rs`、`settings.rs`)を触ったら、実アプリを画面から動かす検証も通す(手順と機能ごとの対応は [verify-app](.claude/skills/verify-app/SKILL.md)):
+
+```bash
+node scripts/verify-app.mjs run record retranscribe settings
+```
+
 ## 完了報告
 
 大きめの変更(新機能、体験の流れや見た目が変わるもの、ユーザーが詳細を把握していない変更)の完了報告では、最後に「ユーザーに確認してほしいこと」を簡潔に付ける。各項目に、何を見るかと、確認のしかた(コマンド、画面での操作)を書く。自分で確認済みのこと(型チェック、テストなど)は分けて書き、ユーザーには人の判断が要るところだけを頼む。軽微な変更や、ユーザーが具体的に指示した変更には付けない。
 
-画面(`src/` の表示)が変わったら、大小にかかわらず `pnpm screenshot` でスクショを撮り、変わった画面をユーザーに見せる(SendUserFile で送るか、`.screenshots/` のパスを示す)。自分でも画像を開いて崩れがないか確かめてから見せる。新しい画面や状態を足したら、[scripts/screenshot.mjs](scripts/screenshot.mjs) の scenarios にも足す。トレイメニューなど OS が描く部分は撮れないので、「実機確認待ち」に回す。
+画面(`src/` の表示)が変わったら、大小にかかわらず `pnpm screenshot` でスクショを撮り、変わった画面をユーザーに見せる(SendUserFile で送るか、`test/screenshots/` のパスを示す)。自分でも画像を開いて崩れがないか確かめてから見せる。新しい画面や状態を足したら、[scripts/screenshot.mjs](scripts/screenshot.mjs) の scenarios にも足す。トレイメニューなど OS が描く部分は撮れないので、「実機確認待ち」に回す。
 
 ## 自動確認できないこと(触ったら「実機確認待ち」として報告する)
 
