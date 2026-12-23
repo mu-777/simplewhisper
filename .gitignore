@@ -33,3 +33,6 @@ test-assets/
 # 生成物: pnpm screenshot と実アプリの検証の証拠(scripts/verify-app.mjs)
 test/screenshots/
 test/verify/
+
+# pstack の判断ログ(show-me-your-work)
+docs/audit/
