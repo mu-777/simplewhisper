@@ -1,0 +1,12 @@
+Kanaria v1.0
+Distributed by Parakeet Inc. under the Apache License, Version 2.0.
+
+Kanaria v1.0 was fine-tuned from ReazonSpeech k2 v2, provided by Reazon Human
+Interaction Lab under the Apache License, Version 2.0. The model was modified
+for Kanaria and exported to ONNX.
+Source: https://huggingface.co/reazon-research/reazonspeech-k2-v2
+
+An encoder branch was initialized from ModernBERT-Ja-70M.
+Copyright (c) 2025 SB Intuitions
+Source: https://huggingface.co/sbintuitions/modernbert-ja-70m
+License: MIT (see LICENSE-MIT-ModernBERT-Ja-70M.txt)

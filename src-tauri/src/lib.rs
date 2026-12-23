@@ -157,13 +157,29 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Set to a folder to keep settings, models and history there instead of the OS app folders.
+/// Verification runs use it (.claude/skills/verify-app) so they never touch the user's
+/// data and can run beside an installed copy.
+const ISOLATED_DIR_ENV: &str = "SIMPLEWHISPER_DIR";
+
+fn isolated_dir() -> Option<std::path::PathBuf> {
+    std::env::var_os(ISOLATED_DIR_ENV)
+        .filter(|v| !v.is_empty())
+        .map(Into::into)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let isolated = isolated_dir();
+    let mut builder = tauri::Builder::default();
+    if isolated.is_none() {
         // Must be first: a second launch just brings up the running instance.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        // An isolated instance skips it so it can run beside the user's.
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             show_main_window(app, Some(View::Recorder));
-        }))
+        }));
+    }
+    builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
@@ -174,12 +190,14 @@ pub fn run() {
                 })
                 .build(),
         )
-        .setup(|app| {
+        .setup(move |app| {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
-            let config_dir = app.path().app_config_dir()?;
-            let data_dir = app.path().app_data_dir()?;
+            let (config_dir, data_dir) = match isolated {
+                Some(dir) => (dir.join("config"), dir.join("data")),
+                None => (app.path().app_config_dir()?, app.path().app_data_dir()?),
+            };
             app.manage(AppState::new(config_dir, data_dir));
 
             let hotkey = app

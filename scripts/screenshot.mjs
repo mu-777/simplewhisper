@@ -5,7 +5,7 @@
 //   pnpm screenshot --dark          # dark color scheme
 //
 // Starts Vite, opens the app in Edge (or Chrome) through playwright-core, and replaces Tauri's IPC
-// with the mock below so every screen can be shown with sample data. Images go to .screenshots/
+// with the mock below so every screen can be shown with sample data. Images go to test/screenshots/
 // (<scenario>.png, overwritten; images of scenarios not run are kept).
 // Native parts (tray menu, OS dialogs) are not covered: check those in the real app.
 import { mkdir } from "node:fs/promises";
@@ -15,7 +15,7 @@ import { chromium } from "playwright-core";
 import { createServer } from "vite";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const outDir = path.join(root, ".screenshots");
+const outDir = path.join(root, "test", "screenshots");
 // Same size as the app window (src-tauri/tauri.conf.json).
 const WINDOW = { width: 560, height: 600 };
 

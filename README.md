@@ -54,7 +54,17 @@ export CMAKE_GENERATOR=Ninja CARGO_TARGET_DIR=C:/swvkn
 pnpm tauri dev --features vulkan
 ```
 
-画面のスクショは `pnpm screenshot` で撮れる(Rust 側を偽のデータに置き換えて、Edge か Chrome で開く。画像は `.screenshots/` に出る)。
+git worktree を並べて作業するときは、途中のビルド成果物の置き場(`build-dir`、Cargo 1.91 以降)を全 worktree で共有する。共有すると、whisper.cpp のビルド(開発機で約 9 分)は 1 回で済み、worktree ごとにかかるのはアプリ本体のコンパイル(1〜2 分)だけになる。実行ファイルは各 worktree の `target` に出る。別の worktree でビルドした後は、アプリ本体のコンパイルがもう一度入る。
+
+```bash
+export CARGO_BUILD_BUILD_DIR=C:/swb    # 開発機の Claude Code は .claude/settings.local.json の env で設定済み
+```
+
+文字起こしモデルとリアルタイム表示の方式は、[tools/asr-bench](tools/asr-bench/README.md) で同じ音声を使って比べられる(処理時間・CPU 時間・メモリ・文字誤り率)。
+
+画面のスクショは `pnpm screenshot` で撮れる(Rust 側を偽のデータに置き換えて、Edge か Chrome で開く。画像は `test/screenshots/` に出る)。
+
+実アプリ(デバッグビルド。Rust 側・マイク・Whisper は本物)を画面から操作して確かめるには `node scripts/verify-app.mjs run record retranscribe settings` を使う(Windows のみ。`test-assets/` が要る)。設定・モデル・履歴は使い捨てのフォルダに置くので、普段使いのデータには触らない。証拠(スクショ・ログ・結果)は `test/verify/` に残る。手順と確かめる機能の一覧は [.claude/skills/verify-app](.claude/skills/verify-app/SKILL.md)。環境変数 `SIMPLEWHISPER_DIR` にフォルダを指定すると、アプリは設定・モデル・履歴をそこに置き、二重起動の防止も外れる(検証用)。
 
 人に渡すインストーラ(Windows の標準版・CUDA 版と Mac 版)は GitHub Actions で作る。PR にラベル `build` を付けると Windows の標準版と Mac 版が、ラベル `build-cuda` を付けると CUDA 版も含めてビルドされ、`package.json` の版を上げた PR を main にマージすると GitHub Release として公開される。手順は [.claude/skills/pr-build](.claude/skills/pr-build/SKILL.md) と [.claude/skills/release](.claude/skills/release/SKILL.md)。
 

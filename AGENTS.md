@@ -15,6 +15,17 @@
 - コスト: ランニングコストゼロ。完全ローカルで動かし、サーバ・クラウド API は使わない。音声もテキストも外部に送らない(モデルのダウンロードだけは例外)
 - 開発機: Windows 11、Intel UHD 620(NVIDIA GPU なし)。Mac の実機はない
 
+## pstack との分担
+
+pstack(`/pstack:poteto-mode` など。個人で入れているプラグイン)の手順・原則とこのファイルがぶつかったら、このファイルを優先する。このファイルが優先するのは、完了の定義、完了報告の形、「実機確認待ち」の扱い、STATUS.md。それ以外は pstack に合わせる:
+
+- **ブランチ**: main 以外のブランチでは、聞かずにコミット・push・PR の作成をしてよい。作業は pstack の流れどおり worktree で並列にしてよい。worktree 間では `CARGO_BUILD_BUILD_DIR` を共有して whisper.cpp のビルドを使い回す(手順は README)。main へのマージと main への push はユーザーが確かめてから行う。人の作業が載ったブランチを force-push しない
+- **コミットと PR**: pstack の Opening a PR に従う(タイトルは `type(scope): subject`、本文の見出しは `## Why` / `## What changed` / `## Verification` など)。PR の本文は日本語で書く
+- **コメント**: pstack の `comment-sicko` の基準で残す(外部のライブラリ・OS の都合、公開 API の契約、ライセンス、制約を説明する issue へのリンク)。自分たちのコードの分かりにくさは、名前・型・構造で直す
+- **ドキュメント**: 日本語で書く。文体と構成は pstack の `technical-writing` に従う(1 文書 1 モード、主語と動作をはっきり、手順は命令形)。分け方は下の「ドキュメントの役割分担」
+- **作業ログ**: pstack の `show-me-your-work` の判断ログ(`decisions.tsv`)は `docs/audit/<task-slug>.tsv` に置く(git の外)。docs/decisions/ の決定記録とは別物で、置き換えない
+- **実アプリでの確認**: pstack が「実アプリを動かして確かめる」工程に来たら、[verify-app](.claude/skills/verify-app/SKILL.md) を使う
+
 ## 完了の定義(ユーザーに返す前に必ず通す)
 
 ```bash
@@ -40,11 +51,17 @@ cd src-tauri && cargo test --features vulkan --test gpu_footprint -- --ignored -
 cd src-tauri && cargo test --test capture_mic -- --ignored --nocapture --test-threads=1
 ```
 
+画面と Rust 側のつながり(`src/api.ts`、`commands.rs`、`session.rs`、`history.rs`、`settings.rs`)を触ったら、実アプリを画面から動かす検証も通す(手順と機能ごとの対応は [verify-app](.claude/skills/verify-app/SKILL.md)):
+
+```bash
+node scripts/verify-app.mjs run record retranscribe settings
+```
+
 ## 完了報告
 
 大きめの変更(新機能、体験の流れや見た目が変わるもの、ユーザーが詳細を把握していない変更)の完了報告では、最後に「ユーザーに確認してほしいこと」を簡潔に付ける。各項目に、何を見るかと、確認のしかた(コマンド、画面での操作)を書く。自分で確認済みのこと(型チェック、テストなど)は分けて書き、ユーザーには人の判断が要るところだけを頼む。軽微な変更や、ユーザーが具体的に指示した変更には付けない。
 
-画面(`src/` の表示)が変わったら、大小にかかわらず `pnpm screenshot` でスクショを撮り、変わった画面をユーザーに見せる(SendUserFile で送るか、`.screenshots/` のパスを示す)。自分でも画像を開いて崩れがないか確かめてから見せる。新しい画面や状態を足したら、[scripts/screenshot.mjs](scripts/screenshot.mjs) の scenarios にも足す。トレイメニューなど OS が描く部分は撮れないので、「実機確認待ち」に回す。
+画面(`src/` の表示)が変わったら、大小にかかわらず `pnpm screenshot` でスクショを撮り、変わった画面をユーザーに見せる(SendUserFile で送るか、`test/screenshots/` のパスを示す)。自分でも画像を開いて崩れがないか確かめてから見せる。新しい画面や状態を足したら、[scripts/screenshot.mjs](scripts/screenshot.mjs) の scenarios にも足す。トレイメニューなど OS が描く部分は撮れないので、「実機確認待ち」に回す。
 
 ## 自動確認できないこと(触ったら「実機確認待ち」として報告する)
 
@@ -55,12 +72,15 @@ cd src-tauri && cargo test --test capture_mic -- --ignored --nocapture --test-th
 
 ## ドキュメントの役割分担(コード変更と同じ作業内で更新する)
 
-| ドキュメント | 役割 | 形式 |
-|---|---|---|
-| README.md | 確定した仕様・手順・事実のみ。検討中・比較・今後の予定は書かない | md |
-| docs/decisions/ | 決定記録。書式は [docs/decisions/TEMPLATE.md](docs/decisions/TEMPLATE.md) | md |
-| .claude/rules/ | 特定領域を触るときだけ効く注意(frontmatter で paths: 指定) | md |
-| docs/ の解説資料 | ユーザーに説明するための資料。図・レイアウト付きで見やすく | HTML(自己完結) |
+1 文書は Diátaxis の 1 モード(チュートリアル / ハウツー / リファレンス / 解説)に絞る。モードが混ざったら分けてリンクする。
+
+| ドキュメント | モード | 役割 | 形式 |
+|---|---|---|---|
+| README.md | ハウツー・リファレンス | 確定した仕様・手順・事実のみ。検討中・比較・今後の予定は書かない | md |
+| docs/decisions/ | 解説 | 決定記録。書式は [docs/decisions/TEMPLATE.md](docs/decisions/TEMPLATE.md) | md |
+| .claude/rules/ | — | 特定領域を触るときだけ効く注意(frontmatter で paths: 指定) | md |
+| docs/ の解説資料 | 解説 | ユーザーに説明するための資料。図・レイアウト付きで見やすく | HTML(自己完結) |
+| docs/audit/ | — | pstack の作業ごとの判断ログ。git の外 | tsv |
 
 既存の決定を調べるとき(実装方針・技術選定を提案する前に引く):
 
@@ -103,7 +123,11 @@ grep -rn "<キーワード>" docs/decisions/   # 不採用案は本文にしか�
 
 ## 学びの蒸留ルール
 
-指摘・手戻り・ハマりが発生したら、完了報告の前に行き先を選んで書き込む。会話だけで終わらせない。間違いと判明した学びは削除する。
+指摘・手戻り・ハマりが発生したら、完了報告の前に手を打つ。会話だけで終わらせない。間違いと判明した学びは削除する。
+
+まず、同じ間違いを起こせなくする(pstack の `/pstack:correct` の順)。構造で起きなくする → 型で書けなくする → 直し方をエラーに書いた lint か CI のチェック → テスト、の順に検討する。足したチェックは、実際の過去の間違いで落ちることを確かめる。同じ間違いが 2 回出たら `/pstack:correct` で掘ってよい。
+
+機械で守れないものだけを、文章として次の行き先に書く。
 
 | 学びの性質 | 行き先 |
 |---|---|
@@ -117,6 +141,6 @@ grep -rn "<キーワード>" docs/decisions/   # 不採用案は本文にしか�
 Auto memory はマシンローカル。git 同期されないので正は常にこのリポジトリ
 
 地雷リストは以下の観点で適宜メンテナンスすること
-- 機械が守っている（テスト・型・リント・CI が落ちる）→ 消してよい。コード側のコメントに 1 行だけ残す
+- 機械が守っている（テスト・型・リント・CI が落ちる）→ 消してよい。理由が外部のライブラリ・OS の都合なら、コード側のコメントに 1 行だけ残す
 - 決定記録がある → リンク 1 行に縮める（理由・不採用案・実測は記録側の担当）
 - どちらも無い → 本文をここの地雷リストに置く。ただしこれは少数のはずで、多いなら「機械で守れないか」を先に検討する
